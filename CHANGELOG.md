@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.9 — 2026-12-20
+
+- Antigravity CLI (`agy`) added: no npm package exists, so recon runs
+  Google's official installer (antigravity.google/cli/install.sh),
+  which detects Termux and downloads the native Bionic build with
+  SHA512 verification, into ~/.reconinstall/antigravity/bin and links
+  agy into $PREFIX/bin. Included in `install all`.
+
 ## 0.2.8 — 2026-12-20
 
 - Device-report fix: OpenCode's musl binary is dynamically linked

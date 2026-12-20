@@ -96,7 +96,25 @@ case "$1" in
   *) exit 0 ;;
 esac
 EOS
-chmod +x "$STUB/pkg" "$STUB/npm"
+cat > "$STUB/curl" <<'EOS'
+#!/usr/bin/env bash
+# Stub curl: antigravity installer download -> fake installer script.
+out=""; prev=""
+for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+case " $* " in
+  *antigravity.google*)
+    cat > "$out" <<'FAKE'
+#!/usr/bin/env bash
+dir=""; while [ $# -gt 0 ]; do [ "$1" = "--dir" ] && dir="$2"; shift; done
+mkdir -p "$dir"
+printf '#!/usr/bin/env bash\necho "1.5.0"\n' > "$dir/agy"; chmod +x "$dir/agy"
+FAKE
+    ;;
+  *) [ -n "$out" ] && : > "$out" ;;
+esac
+exit 0
+EOS
+chmod +x "$STUB/pkg" "$STUB/npm" "$STUB/curl"
 mkdir -p "$PREFIX/glibc/lib" "$PREFIX/glibc/etc"
 touch "$PREFIX/glibc/lib/ld-linux-aarch64.so.1" "$PREFIX/glibc/lib/ld-linux-x86-64.so.2"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$STUB/patchelf"; chmod +x "$STUB/patchelf"
@@ -112,6 +130,7 @@ t "list shows codex"  contains "$OUT" "@openai/codex"
 t "list shows gemini" contains "$OUT" "@google/gemini-cli"
 t "list shows qwen"   contains "$OUT" "@qwen-code/qwen-code"
 t "list shows opencode" contains "$OUT" "opencode-ai"
+t "list shows antigravity" contains "$OUT" "antigravity"
 OUT="$(bash "$RECON" version)"
 t "version" contains "$OUT" "reconinstall"
 
@@ -156,6 +175,12 @@ OUT="$(bash "$RECON" install opencode 2>&1)"; RC=$?
 t "install opencode rc=0" test "$RC" = 0
 t "opencode native symlink launcher" test -L "$PREFIX/bin/opencode"
 t "opencode --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/opencode"
+
+# --- antigravity --------------------------------------------------------------
+OUT="$(bash "$RECON" install antigravity 2>&1)"; RC=$?
+t "install antigravity rc=0" test "$RC" = 0
+t "agy native symlink launcher" test -L "$PREFIX/bin/agy"
+t "agy --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/agy"
 
 # --- generic future CLI ------------------------------------------------------
 OUT="$(bash "$RECON" install npm:@acme/future-cli 2>&1)"; RC=$?

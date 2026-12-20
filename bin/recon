@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.8"
+RECON_VERSION="0.2.9"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -109,7 +109,7 @@ pkg_version() { # pkg_version <npm-package> -> installed version or empty
 #   T_NODE    minimum Node.js major
 #   T_DESC    one-line description
 # Adding a future CLI = adding one case here. See docs/ADDING-A-TOOL.md.
-TOOL_NAMES="claude codex gemini qwen opencode"
+TOOL_NAMES="claude codex gemini qwen opencode antigravity"
 T_NAME=""; T_PKG=""; T_BIN=""; T_KIND=""; T_NODE=22; T_DESC=""
 
 load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
@@ -127,6 +127,9 @@ load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
     qwen)
       T_PKG="@qwen-code/qwen-code"; T_BIN="qwen"; T_KIND="js"
       T_DESC="Qwen Code (Alibaba) — Node bundle, native optionals skipped" ;;
+    antigravity)
+      T_PKG="antigravity.google/cli"; T_BIN="agy"; T_KIND="bionic"; T_NODE=0
+      T_DESC="Antigravity CLI (Google) — official Bionic build for Termux" ;;
     opencode)
       T_PKG="opencode-ai"; T_BIN="opencode"; T_KIND="glibc"
       T_DESC="OpenCode (SST) — glibc binary patchelfed to Termux glibc" ;;
@@ -143,7 +146,7 @@ load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
       *) err "unknown option for tool: $1"; return 1 ;;
     esac
   done
-  case "$T_KIND" in glibc|musl|js) ;; *) err "kind must be glibc|musl|js"; return 1 ;; esac
+  case "$T_KIND" in glibc|musl|js|bionic) ;; *) err "kind must be glibc|musl|js"; return 1 ;; esac
 }
 
 # Platform package (the optionalDependency npm skips on android) per tool.
@@ -155,6 +158,9 @@ platform_pkg() { # platform_pkg <tool> <version>
       echo "@anthropic-ai/claude-code-linux-$CPU|@anthropic-ai/claude-code-linux-$CPU@$ver|claude" ;;
     codex)
       echo "@openai/codex-linux-$CPU|@openai/codex-linux-$CPU@npm:@openai/codex@$ver-linux-$CPU|vendor/$TRIPLE/bin/codex" ;;
+    antigravity)
+      T_PKG="antigravity.google/cli"; T_BIN="agy"; T_KIND="bionic"; T_NODE=0
+      T_DESC="Antigravity CLI (Google) — official Bionic build for Termux" ;;
     opencode)
       echo "opencode-linux-$CPU|opencode-linux-$CPU@$ver|bin/opencode" ;;
     *) echo "" ;;
@@ -272,6 +278,7 @@ ensure_base() { # ensure_base <kind> <min-node>
     info "installing base packages: ${missing[*]}"
     pkg_install "${missing[@]}" || die "base package install failed: ${missing[*]}"
   fi
+  [ "$2" = 0 ] && return 0
   ensure_node_works
   if [ "$(node_major)" -lt "$2" ]; then
     info "Node.js $(node -v 2>/dev/null || echo missing) is below required v$2 — upgrading"
@@ -573,6 +580,25 @@ record_state() {
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RECON_HOME/state/$T_NAME"
 }
 
+# Antigravity ships no npm package; Google's official installer detects
+# Termux (uname -o = Android) and downloads a native Bionic build with
+# SHA512 verification. We run that installer into our own dir and link
+# agy into $PREFIX/bin. It self-updates in the background afterwards.
+install_antigravity() {
+  local dir="$RECON_HOME/antigravity/bin" script="$RECON_HOME/antigravity/install.sh"
+  ensure_dirs; ensure_env_block
+  run mkdir -p "$dir" "$RECON_HOME/antigravity"
+  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] official antigravity installer -> $dir/agy"; return 0; fi
+  info "downloading official installer from https://antigravity.google/cli/install.sh"
+  curl -fsSL https://antigravity.google/cli/install.sh -o "$script" || die "antigravity installer download failed"
+  rm -f "$dir/agy" # installer refuses to overwrite; fresh copy each time
+  bash "$script" --dir "$dir" || die "official antigravity installer failed (see output above)"
+  [ -x "$dir/agy" ] || die "agy binary missing after official installer"
+  rm -f "$RECON_BIN_DIR/agy"
+  ln -s "$dir/agy" "$RECON_BIN_DIR/agy"
+  ok "native launcher: $RECON_BIN_DIR/agy -> $dir/agy (Bionic build)"
+}
+
 install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
   local name="$1" want="${2:-latest}" prev=""
   shift 2 2>/dev/null || shift $#
@@ -584,6 +610,16 @@ install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
   prev="$(pkg_version "$T_PKG")"
   [ -n "$prev" ] && info "$T_NAME currently at $prev"
   ensure_base "$T_KIND" "$T_NODE"
+  if [ "$T_NAME" = antigravity ]; then
+    install_antigravity "$want" || return 1
+    if verify_tool; then
+      record_state
+      ok "antigravity installed and verified. Run: agy"
+      return 0
+    fi
+    err "antigravity installed but does not run. Run 'recon doctor' and open an issue with its output."
+    return 1
+  fi
   if ! npm_install_official "$want"; then
     die "official package install failed for $T_PKG@$want (network? registry? see output above)"
   fi
@@ -612,6 +648,13 @@ install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
 
 uninstall_tool() {
   load_tool "$1" || die "unknown tool: $1"
+  if [ "$1" = antigravity ]; then
+    run rm -f "$RECON_BIN_DIR/agy"
+    run rm -rf "$RECON_HOME/antigravity"
+    run rm -f "$RECON_HOME/state/antigravity"
+    ok "antigravity uninstalled (your config in ~/.gemini was left untouched)"
+    return 0
+  fi
   local dest="$RECON_BIN_DIR/$T_BIN"
   info "npm uninstall -g $T_PKG"
   run npm uninstall -g --loglevel=error "$T_PKG" || warn "npm uninstall reported an error"
@@ -689,7 +732,7 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
 
   recon doctor                 reconnaissance: check environment + tools
   recon list                   supported CLIs
-  recon install <tool...>      install (claude codex gemini qwen opencode all)
+  recon install <tool...>      install (claude codex gemini qwen opencode antigravity all)
   recon install npm:@scope/x   install any future npm CLI the same way
   recon update <tool...>       update to latest official release
   recon fix <tool...>          rewrite native launcher + verify (after pkg upgrade)
@@ -859,8 +902,8 @@ main() {
           load_tool "$t" || die "unknown tool: $t"
           if [ "$cmd" = fix ]; then
             ensure_base "$T_KIND" "$T_NODE"
-            ensure_platform_binary
-            write_wrapper
+            if [ "$t" = antigravity ]; then install_antigravity latest
+            else ensure_platform_binary; write_wrapper; fi
           fi
           verify_tool || rc=1
         done
