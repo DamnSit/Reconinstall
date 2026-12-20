@@ -455,8 +455,9 @@ ensure_codex_config() {
     fi
     info "codex config: daemon_auto_start = false (daemon socket needs /tmp, absent on Android)"
   fi
+  # Top-level key: must precede any [section], so insert at file top.
   grep -q 'check_for_update_on_startup' "$cfg" 2>/dev/null || \
-    printf 'check_for_update_on_startup = false\n' >> "$cfg"
+    sed -i '1i check_for_update_on_startup = false' "$cfg" 2>/dev/null || true
 }
 
 write_wrapper() { # name kept: installs the native launcher for $T_NAME
