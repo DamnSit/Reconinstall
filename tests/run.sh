@@ -151,6 +151,12 @@ OUT="$(bash "$RECON" uninstall gemini 2>&1)"; RC=$?
 t "uninstall gemini rc=0" test "$RC" = 0
 t "uninstall removed wrapper" test ! -e "$PREFIX/bin/gemini"
 
+# --- regression: kind deps after first tool in same run -------------------
+rm -f "$PREFIX/bin/proot"
+OUT="$(bash "$RECON" install claude codex 2>&1)"; RC=$?
+t "install claude+codex same run rc=0" test "$RC" = 0
+t "proot installed for codex after claude" test -x "$PREFIX/bin/proot"
+
 # --- dry run touches nothing -------------------------------------------------
 OUT="$(bash "$RECON" install claude --dry-run 2>&1)"
 t "dry-run prints plan" contains "$OUT" "[dry-run]"

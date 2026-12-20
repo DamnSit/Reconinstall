@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4 — 2026-12-20
+
+- Device-report fix: environment readiness was cached after the first
+  tool, so `install all` skipped proot for codex after claude succeeded
+  (`exec: proot: not found`). Kind-specific deps are now checked per
+  tool, and one tool failing verification no longer aborts the rest.
+  Claude Code 2.1.353 verified running on a real device in this round.
+
 ## 0.1.3 — 2026-12-20
 
 - Device-report fix: node that exists but cannot start
