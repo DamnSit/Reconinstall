@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.6"
+RECON_VERSION="0.2.7"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -315,6 +315,9 @@ npm_install_official() { # npm_install_official <version-spec>
       # Claude/OpenCode postinstalls copy the binary over a placeholder
       # and do not know platform "android"; we link the real binary.
       case "$T_NAME" in claude|opencode) args+=(--ignore-scripts) ;; esac
+      # OpenCode's main package itself declares os/cpu, so npm rejects it
+      # on android even with --os override (EBADPLATFORM); --force bypasses.
+      [ "$T_NAME" = opencode ] && args+=(--force)
       ;;
     js)
       # Deliberately NO --os override: native optional deps (node-pty,

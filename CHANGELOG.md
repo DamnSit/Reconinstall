@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.7 — 2026-12-20
+
+- Device-report fix: OpenCode install died with EBADPLATFORM — its main
+  package declares os/cpu, unlike Claude/Codex, so the --os override
+  alone is not enough. npm now gets --force for opencode.
+
 ## 0.2.6 — 2026-12-20
 
 - OpenCode added to the registry (`recon install opencode`, included
