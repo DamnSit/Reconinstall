@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2026-12-20
+
+- Device-report fix: interactive `codex --yolo` died with "app server
+  did not become ready" — Codex's app-server daemon puts its control
+  socket under /tmp, which Android does not have. Recon now writes
+  `daemon_auto_start = false` (and `check_for_update_on_startup =
+  false`) into ~/.codex/config.toml, merging with existing config.
+
 ## 0.2.0 — 2026-12-20
 
 - Native-first redesign from device feedback ("kok wrapper sih, kan

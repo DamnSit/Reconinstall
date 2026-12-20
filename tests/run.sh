@@ -129,6 +129,7 @@ t "install codex rc=0" test "$RC" = 0
 t "codex native symlink launcher" test -L "$PREFIX/bin/codex"
 t "codex launcher is not proot" bash -c '! grep -q proot "$1" 2>/dev/null' _ "$PREFIX/bin/codex"
 t "codex --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/codex"
+t "codex daemon_auto_start disabled" grep -q "daemon_auto_start = false" "$HOME/.codex/config.toml"
 t "codex dns path patched" bash -c 'grep -aq "/sdcard/dns.conf" "$1"/lib/node_modules/@openai/codex-linux-*/vendor/*/bin/codex' _ "$PREFIX"
 
 # --- install gemini + qwen (js path) ---------------------------------------
