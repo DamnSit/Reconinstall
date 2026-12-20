@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.1.2"
+RECON_VERSION="0.1.3"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -69,7 +69,24 @@ is_termux() {
 
 node_major() {
   have node || { echo 0; return; }
-  node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'
+  local v; v="$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/')"
+  case "$v" in ''|*[!0-9]*) echo 0 ;; *) echo "$v" ;; esac
+}
+
+# Termux is rolling: installing new packages without upgrading the rest
+# leaves half-updated libraries (classic: node cannot link libcrypto).
+# Detect a node that exists but cannot start, and heal with a full upgrade.
+ensure_node_works() {
+  have node || return 0
+  node -v >/dev/null 2>&1 && return 0
+  warn "node exists but cannot start (half-updated Termux libraries?) — running pkg upgrade to resync"
+  ensure_mirror
+  run pkg upgrade -y || warn "pkg upgrade reported an error"
+  PKG_UPDATED=1
+  if ! node -v >/dev/null 2>&1 && [ "$DRY_RUN" = 0 ]; then
+    die "node still cannot start after pkg upgrade. Run manually: pkg update && pkg upgrade -y, then recon install again"
+  fi
+  ok "node works again: $(node -v 2>/dev/null)"
 }
 
 pkg_version() { # pkg_version <npm-package> -> installed version or empty
@@ -249,6 +266,7 @@ ensure_base() { # ensure_base <kind> <min-node>
     info "installing base packages: ${missing[*]}"
     pkg_install "${missing[@]}" || die "base package install failed: ${missing[*]}"
   fi
+  ensure_node_works
   if [ "$(node_major)" -lt "$2" ]; then
     info "Node.js $(node -v 2>/dev/null || echo missing) is below required v$2 — upgrading"
     pkg_install nodejs || die "could not install Node.js >= $2"
@@ -256,6 +274,7 @@ ensure_base() { # ensure_base <kind> <min-node>
       die "Node.js is still $(node -v). $T_NAME needs >= v$2. Run: pkg upgrade nodejs"
     fi
   fi
+  ensure_node_works
   have npm || die "npm not found after installing nodejs"
   [ "$1" = glibc ] && ensure_grun
   BASE_READY=1
@@ -501,7 +520,9 @@ doctor() {
   esac
   if [ -n "$CPU" ]; then ok "arch $(uname -m) → npm cpu $CPU"; else err "arch $(uname -m) unsupported"; fail=1; fi
   [ -w "$PREFIX" ] && ok "prefix writable" || { err "prefix not writable"; fail=1; }
-  if have node; then
+  if have node && ! node -v >/dev/null 2>&1; then
+    err "node exists but cannot start (half-updated libraries) — recon install heals via pkg upgrade"; fail=1
+  elif have node; then
     if [ "$(node_major)" -ge 22 ]; then ok "node $(node -v)"; else warn "node $(node -v) (<22: qwen/claude need 22+)"; fi
   else err "node missing — recon install will pkg install nodejs"; fail=1; fi
   have npm  && ok "npm $(npm -v)"            || { err "npm missing"; fail=1; }

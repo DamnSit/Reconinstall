@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3 — 2026-12-20
+
+- Device-report fix: node that exists but cannot start
+  (`CANNOT LINK EXECUTABLE "node": library "libcrypto.so.4" not found` —
+  half-updated rolling Termux) is detected and healed with `pkg upgrade`
+  before installing; `recon doctor` reports broken node distinctly.
+
 ## 0.1.2 — 2026-12-20
 
 - Device-report fix: `pkg update` retries 3x instead of failing once and
