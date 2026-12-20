@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.2"
+RECON_VERSION="0.2.3"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -721,7 +721,14 @@ codex_daemon() {
         have codex || die "codex not installed — run: recon install codex"
         ensure_env_block
         info "starting codex app-server on ws://127.0.0.1:$CODEX_DAEMON_PORT"
-        nohup codex app-server --listen "ws://127.0.0.1:$CODEX_DAEMON_PORT" > "$log" 2>&1 &
+        # setsid + stdin from /dev/null: a plain nohup child of this
+        # short-lived script got Killed once recon exited on device,
+        # while the same command from an interactive shell survived.
+        if have setsid; then
+          setsid nohup codex app-server --listen "ws://127.0.0.1:$CODEX_DAEMON_PORT" > "$log" 2>&1 < /dev/null &
+        else
+          nohup codex app-server --listen "ws://127.0.0.1:$CODEX_DAEMON_PORT" > "$log" 2>&1 < /dev/null &
+        fi
         echo $! > "$RECON_HOME/codex-daemon.pid"
         sleep 2
         if pid="$(codex_daemon_pid)"; then

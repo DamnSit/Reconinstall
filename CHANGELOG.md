@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 — 2026-12-20
+
+- Device-report fix: codex app-server started by `recon codex-daemon`
+  was Killed as soon as recon exited (same command from an interactive
+  shell survived). Now launched via setsid with stdin from /dev/null
+  so it fully detaches from the short-lived parent.
+
 ## 0.2.2 — 2026-12-20
 
 - `recon codex-daemon start|stop|status|restart`: manages Codex's
