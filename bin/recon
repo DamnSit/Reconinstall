@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.1.0"
+RECON_VERSION="0.1.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -168,6 +168,18 @@ ensure_dirs() {
   export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
 }
 
+# Fresh Termux has no mirror selected: the first pkg command then tests
+# every mirror worldwide, which looks exactly like a hang/error. Preselect
+# the default Cloudflare mirror (only when nothing is chosen yet).
+ensure_mirror() {
+  local chosen="$PREFIX/etc/termux/chosen_mirrors"
+  local default="$PREFIX/etc/termux/mirrors/default"
+  [ -e "$chosen" ] && return 0
+  [ -f "$default" ] || return 0
+  info "no Termux mirror selected — preselecting default mirror (skips worldwide mirror testing)"
+  run ln -sfn "$default" "$chosen" || warn "could not preselect mirror; pkg will test mirrors itself (slow, not stuck)"
+}
+
 pkg_install() { # pkg_install <pkg...>
   [ $# -gt 0 ] || return 0
   if ! have pkg; then
@@ -175,6 +187,7 @@ pkg_install() { # pkg_install <pkg...>
     warn "pkg not found, skipping: $*"
     return 0
   fi
+  ensure_mirror
   if [ "$PKG_UPDATED" = 0 ] && [ "$NO_PKG_UPDATE" = 0 ]; then
     info "pkg update"
     run pkg update -y || warn "pkg update failed (mirror trouble?) — continuing"
@@ -464,6 +477,8 @@ doctor() {
   have rg   && ok "ripgrep present"          || warn "ripgrep missing (CLIs fall back to slow search)"
   have grun && ok "grun present (glibc bridge)" || warn "grun missing — needed for claude; recon install claude adds it"
   have proot && ok "proot present (/etc binds)" || warn "proot missing — needed for codex; recon install codex adds it"
+  [ -e "$PREFIX/etc/termux/chosen_mirrors" ] && ok "Termux mirror selected" \
+    || warn "no Termux mirror selected — first pkg run tests all mirrors (recon preselects the default)"
   [ -f "$PREFIX/etc/tls/cert.pem" ] && ok "CA certificates present" || warn "CA bundle missing (TLS failures likely)"
   [ -f "$PREFIX/etc/resolv.conf" ] || [ -f "$RECON_HOME/etc/resolv.conf" ] \
     && ok "resolv.conf available for native binaries" \

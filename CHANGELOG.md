@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — 2026-12-20
+
+- Fresh-Termux fix from first device report: when no mirror is selected,
+  preselect the default Cloudflare mirror instead of letting the first
+  `pkg update` test every mirror worldwide (looks like a hang/error).
+  `recon doctor` now reports mirror selection state.
+
 ## 0.1.0 — 2026-12-20
 
 First release.

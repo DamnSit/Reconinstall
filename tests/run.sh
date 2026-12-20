@@ -24,6 +24,8 @@ export HOME="$FAKE/home"
 export RECON_HOME="$HOME/.reconinstall"
 mkdir -p "$PREFIX/bin" "$PREFIX/lib/node_modules" "$PREFIX/etc/tls" "$HOME"
 touch "$PREFIX/etc/tls/cert.pem"
+mkdir -p "$PREFIX/etc/termux/mirrors"
+echo 'MAIN="https://packages-cf.termux.dev/apt/termux-main"' > "$PREFIX/etc/termux/mirrors/default"
 ln -sf "$(command -v bash)" "$PREFIX/bin/bash"  # wrapper shebang target
 STUB="$FAKE/stubs"; mkdir -p "$STUB"
 export PATH="$STUB:$PATH"
@@ -115,6 +117,7 @@ t "claude placeholder NOT overwritten through symlink" \
   grep -qx "placeholder" "$PREFIX/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
 t "claude --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/claude"
 t "state recorded" test -f "$RECON_HOME/state/claude"
+t "default mirror preselected" test -L "$PREFIX/etc/termux/chosen_mirrors"
 
 # --- install codex (musl path) ---------------------------------------------
 OUT="$(bash "$RECON" install codex 2>&1)"; RC=$?
