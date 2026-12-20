@@ -102,14 +102,15 @@ cat > "$STUB/curl" <<'EOS'
 out=""; prev=""
 for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
 case " $* " in
-  *antigravity.google*)
-    cat > "$out" <<'FAKE'
-#!/usr/bin/env bash
-dir=""; while [ $# -gt 0 ]; do [ "$1" = "--dir" ] && dir="$2"; shift; done
-mkdir -p "$dir"
-printf '#!/usr/bin/env bash\necho "1.5.0"\n' > "$dir/agy"; chmod +x "$dir/agy"
-FAKE
+  *manifests/android*)
+    # Build a fake payload tarball and report its real sha512.
+    d="$(mktemp -d)"; printf '#!/usr/bin/env bash\necho "1.5.0"\n' > "$d/antigravity"; chmod +x "$d/antigravity"
+    tar -czf "$HOME/agy-fake.tar.gz" -C "$d" antigravity
+    sha="$(sha512sum "$HOME/agy-fake.tar.gz" | cut -d' ' -f1)"
+    printf '{"version":"1.5.0","url":"https://example.invalid/agy.tar.gz","sha512":"%s"}\n' "$sha"
     ;;
+  *example.invalid/agy.tar.gz*)
+    cp "$HOME/agy-fake.tar.gz" "$out" ;;
   *) [ -n "$out" ] && : > "$out" ;;
 esac
 exit 0
@@ -178,7 +179,7 @@ t "opencode --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/opencode"
 
 # --- antigravity --------------------------------------------------------------
 OUT="$(bash "$RECON" install antigravity 2>&1)"; RC=$?
-t "install antigravity rc=0" test "$RC" = 0
+t "install antigravity rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
 t "agy native symlink launcher" test -L "$PREFIX/bin/agy"
 t "agy --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/agy"
 

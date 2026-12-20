@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.10 — 2026-12-20
+
+- Device-report fix: Google's installer curl was Killed mid-download
+  of the large Antigravity tarball. Recon now performs the same
+  official manifest + SHA512 flow itself with a resumable, retrying
+  download (curl -C -), then extracts and links agy.
+
 ## 0.2.9 — 2026-12-20
 
 - Antigravity CLI (`agy`) added: no npm package exists, so recon runs

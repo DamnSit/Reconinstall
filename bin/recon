@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.9"
+RECON_VERSION="0.2.10"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -585,18 +585,50 @@ record_state() {
 # SHA512 verification. We run that installer into our own dir and link
 # agy into $PREFIX/bin. It self-updates in the background afterwards.
 install_antigravity() {
-  local dir="$RECON_HOME/antigravity/bin" script="$RECON_HOME/antigravity/install.sh"
+  local dir="$RECON_HOME/antigravity/bin" work="$RECON_HOME/antigravity"
   ensure_dirs; ensure_env_block
-  run mkdir -p "$dir" "$RECON_HOME/antigravity"
-  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] official antigravity installer -> $dir/agy"; return 0; fi
-  info "downloading official installer from https://antigravity.google/cli/install.sh"
-  curl -fsSL https://antigravity.google/cli/install.sh -o "$script" || die "antigravity installer download failed"
-  rm -f "$dir/agy" # installer refuses to overwrite; fresh copy each time
-  bash "$script" --dir "$dir" || die "official antigravity installer failed (see output above)"
-  [ -x "$dir/agy" ] || die "agy binary missing after official installer"
+  run mkdir -p "$dir" "$work"
+  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] antigravity Bionic build -> $dir/agy"; return 0; fi
+  # Same manifest + SHA512 flow as Google's installer, but with a
+  # resumable, retrying download: the installer's plain curl got Killed
+  # mid-download on device (large tarball, Android process limits).
+  local platform="android_$([ "$CPU" = arm64 ] && echo arm64 || echo amd64)"
+  local base="https://antigravity-cli-auto-updater-974169037036.us-central1.run.app"
+  info "querying official release manifest ($platform)"
+  local manifest version url sha
+  manifest="$(curl -fsSL --retry 3 "$base/manifests/$platform.json")" \
+    || die "could not fetch antigravity manifest"
+  version="$(echo "$manifest" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  url="$(echo "$manifest" | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  sha="$(echo "$manifest" | sed -n 's/.*"sha512"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  [ -n "$url" ] && [ -n "$sha" ] || die "antigravity manifest parse failed"
+  info "downloading antigravity $version (resumable)"
+  local payload="$work/agy.tar.gz" attempt
+  for attempt in 1 2 3 4 5; do
+    if curl -fL --http1.1 -C - --retry 3 --retry-delay 2 -o "$payload" "$url"; then
+      break
+    fi
+    warn "download interrupted (attempt $attempt/5) — resuming"
+    [ "$attempt" = 5 ] && die "antigravity download failed after 5 attempts"
+    sleep 2
+  done
+  local actual
+  actual="$(sha512sum "$payload" | cut -d' ' -f1)"
+  if [ "$actual" != "$sha" ]; then
+    rm -f "$payload"
+    die "antigravity SHA512 mismatch — payload deleted, re-run: recon install antigravity"
+  fi
+  ok "SHA512 verified"
+  rm -rf "$work/extract"; mkdir -p "$work/extract"
+  tar -xzf "$payload" -C "$work/extract" || die "antigravity tarball extract failed"
+  local bin
+  bin="$(find "$work/extract" -type f \( -name antigravity -o -name agy \) | head -1)"
+  [ -n "$bin" ] || die "agy binary not found in antigravity tarball"
+  cp "$bin" "$dir/agy"; chmod +x "$dir/agy"
+  rm -rf "$work/extract" "$payload"
   rm -f "$RECON_BIN_DIR/agy"
   ln -s "$dir/agy" "$RECON_BIN_DIR/agy"
-  ok "native launcher: $RECON_BIN_DIR/agy -> $dir/agy (Bionic build)"
+  ok "native launcher: $RECON_BIN_DIR/agy -> $dir/agy (Bionic build $version)"
 }
 
 install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
