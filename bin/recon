@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.7"
+RECON_VERSION="0.2.8"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -128,8 +128,8 @@ load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
       T_PKG="@qwen-code/qwen-code"; T_BIN="qwen"; T_KIND="js"
       T_DESC="Qwen Code (Alibaba) — Node bundle, native optionals skipped" ;;
     opencode)
-      T_PKG="opencode-ai"; T_BIN="opencode"; T_KIND="musl"
-      T_DESC="OpenCode (SST) — musl binary, native, no proot" ;;
+      T_PKG="opencode-ai"; T_BIN="opencode"; T_KIND="glibc"
+      T_DESC="OpenCode (SST) — glibc binary patchelfed to Termux glibc" ;;
     npm:*)
       T_PKG="${1#npm:}"; T_BIN="${T_PKG##*/}"; T_KIND="js"
       T_DESC="generic npm CLI ($T_PKG)" ;;
@@ -156,7 +156,7 @@ platform_pkg() { # platform_pkg <tool> <version>
     codex)
       echo "@openai/codex-linux-$CPU|@openai/codex-linux-$CPU@npm:@openai/codex@$ver-linux-$CPU|vendor/$TRIPLE/bin/codex" ;;
     opencode)
-      echo "opencode-linux-$CPU-musl|opencode-linux-$CPU-musl@$ver|bin/opencode" ;;
+      echo "opencode-linux-$CPU|opencode-linux-$CPU@$ver|bin/opencode" ;;
     *) echo "" ;;
   esac
 }
@@ -307,11 +307,7 @@ npm_install_official() { # npm_install_official <version-spec>
       # THE core fix: npm on Termux reports platform "android", so the
       # linux platform package (os:["linux"]) is skipped as incompatible.
       # Tell npm the truth about the binary we intend to run.
-      if [ "$T_NAME" = opencode ]; then
-        args+=(--os=linux --cpu="$CPU" --libc=musl)
-      else
-        args+=(--os=linux --cpu="$CPU" --libc=glibc)
-      fi
+      args+=(--os=linux --cpu="$CPU" --libc=glibc)
       # Claude/OpenCode postinstalls copy the binary over a placeholder
       # and do not know platform "android"; we link the real binary.
       case "$T_NAME" in claude|opencode) args+=(--ignore-scripts) ;; esac
@@ -439,7 +435,7 @@ patch_codex_dns() { # patch_codex_dns <binary>
     if [ -w /sdcard ] || [ -w /sdcard/dns.conf ]; then
       printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /sdcard/dns.conf 2>/dev/null || true
     else
-      warn "/sdcard not writable — run termux-setup-storage once so codex DNS works"
+      warn "/sdcard not writable — run termux-setup-storage once so DNS works"
     fi
   fi
   # Bundled rg is a Linux binary; swap in Termux's native ripgrep.

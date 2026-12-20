@@ -82,9 +82,9 @@ case "$1" in
       opencode-ai)
         mkpkg "$pkg" "$ver" '{"opencode":"bin/opencode.exe"}'
         for cpu in arm64 x64; do
-          d="$NM/opencode-linux-$cpu-musl/bin"; mkdir -p "$d"
+          d="$NM/opencode-linux-$cpu/bin"; mkdir -p "$d"
           printf '#!/usr/bin/env bash\necho "1.0.0"\n' > "$d/opencode"; chmod +x "$d/opencode"
-          mkpkg "opencode-linux-$cpu-musl" "$ver" '{}'
+          mkpkg "opencode-linux-$cpu" "$ver" '{}'
         done
         mkdir -p "$NM/$pkg/bin"; echo placeholder > "$NM/$pkg/bin/opencode.exe" ;;
       @qwen-code/qwen-code)

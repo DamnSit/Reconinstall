@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.8 — 2026-12-20
+
+- Device-report fix: OpenCode's musl binary is dynamically linked
+  (interpreter /lib/ld-musl-aarch64.so.1, absent on Android) and died
+  with "required file not found". Switched to the glibc platform
+  package, patchelfed to Termux glibc like Claude.
+
 ## 0.2.7 — 2026-12-20
 
 - Device-report fix: OpenCode install died with EBADPLATFORM — its main
