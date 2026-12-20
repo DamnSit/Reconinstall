@@ -1,0 +1,16 @@
+name: upstream-watch
+# Weekly: does the registry still match how vendors package their CLIs?
+on:
+  schedule:
+    - cron: "0 2 * * 1" # Mondays 02:00 UTC / 09:00 WIB
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: registry vs npm reality
+        run: bash tools/check-upstream.sh
