@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2 — 2026-12-20
+
+- `recon codex-daemon start|stop|status|restart`: manages Codex's
+  app-server over loopback WebSocket (ws://127.0.0.1:4500), verified
+  working on device with `codex --yolo --remote ws://127.0.0.1:4500`.
+  The managed daemon cannot work on Android (socket hardcoded under
+  shell-owned /tmp; custom unix socket also Permission denied), so
+  this gives the shared-session daemon benefits without it.
+
 ## 0.2.1 — 2026-12-20
 
 - Device-report fix: interactive `codex --yolo` died with "app server

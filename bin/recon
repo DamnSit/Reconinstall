@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.1"
+RECON_VERSION="0.2.2"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -687,10 +687,73 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
   recon fix <tool...>          rewrite native launcher + verify (after pkg upgrade)
   recon verify <tool...>       run --version on installed tools
   recon uninstall <tool...>    remove package + launcher (config kept)
+  recon codex-daemon <start|stop|status|restart>
+                               Codex app-server over loopback WebSocket
+                               (managed daemon socket needs writable /tmp,
+                               which Android does not provide)
 
 Flags: --dry-run  --no-pkg-update  --offline (doctor)  --force
 Pin a version: recon install claude@2.1.353
 EOF
+}
+
+# ------------------------------------------------------------ codex daemon
+# The managed daemon hardcodes its socket under /tmp/codex-daemon-<uid>/;
+# Android's /tmp is shell-owned and not writable, and a custom unix socket
+# also dies with Permission denied. Loopback WebSocket works (verified on
+# device), so recon manages that app-server process instead.
+CODEX_DAEMON_PORT="${RECON_CODEX_DAEMON_PORT:-4500}"
+codex_daemon_pid() {
+  local f="$RECON_HOME/codex-daemon.pid" pid
+  [ -f "$f" ] || return 1
+  pid="$(cat "$f" 2>/dev/null)"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && { echo "$pid"; return 0; }
+  return 1
+}
+codex_daemon() {
+  ensure_dirs
+  local pid log="$RECON_HOME/codex-daemon.log"
+  case "${1:-status}" in
+    start)
+      if pid="$(codex_daemon_pid)"; then
+        ok "codex app-server already running (pid $pid, ws://127.0.0.1:$CODEX_DAEMON_PORT)"
+      else
+        have codex || die "codex not installed — run: recon install codex"
+        ensure_env_block
+        info "starting codex app-server on ws://127.0.0.1:$CODEX_DAEMON_PORT"
+        nohup codex app-server --listen "ws://127.0.0.1:$CODEX_DAEMON_PORT" > "$log" 2>&1 &
+        echo $! > "$RECON_HOME/codex-daemon.pid"
+        sleep 2
+        if pid="$(codex_daemon_pid)"; then
+          ok "codex app-server running (pid $pid)"
+        else
+          err "codex app-server died at startup; log tail:"
+          tail -5 "$log" >&2 2>/dev/null
+          return 1
+        fi
+      fi
+      echo "  connect:  codex --yolo --remote ws://127.0.0.1:$CODEX_DAEMON_PORT"
+      ;;
+    stop)
+      if pid="$(codex_daemon_pid)"; then
+        kill "$pid" 2>/dev/null; rm -f "$RECON_HOME/codex-daemon.pid"
+        ok "codex app-server stopped (pid $pid)"
+      else
+        warn "codex app-server not running"
+      fi
+      ;;
+    restart) codex_daemon stop; codex_daemon start ;;
+    status)
+      if pid="$(codex_daemon_pid)"; then
+        ok "codex app-server running (pid $pid, ws://127.0.0.1:$CODEX_DAEMON_PORT)"
+        echo "  connect:  codex --yolo --remote ws://127.0.0.1:$CODEX_DAEMON_PORT"
+      else
+        warn "codex app-server not running — start: recon codex-daemon start"
+        return 1
+      fi
+      ;;
+    *) die "usage: recon codex-daemon <start|stop|status|restart>" ;;
+  esac
 }
 
 # --------------------------------------------------------------------- main
@@ -749,6 +812,7 @@ main() {
       done
       return "$rc"
       ;;
+    codex-daemon) codex_daemon "${args[0]:-status}" ;;
     uninstall)
       [ "${#args[@]}" -gt 0 ] || die "usage: recon uninstall <tool...>"
       local t; for t in "${args[@]}"; do uninstall_tool "$t"; done

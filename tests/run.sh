@@ -72,7 +72,7 @@ case "$1" in
         for triple in aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
           cpu=arm64; [ "$triple" = x86_64-unknown-linux-musl ] && cpu=x64
           d="$NM/@openai/codex-linux-$cpu/vendor/$triple/bin"; mkdir -p "$d"
-          printf '#!/usr/bin/env bash\n# /etc/resolv.conf\necho "codex-cli 0.0.0"\n' > "$d/codex"; chmod +x "$d/codex"
+          printf '#!/usr/bin/env bash\n# /etc/resolv.conf\n[ "$1" = app-server ] && exec sleep 30\necho "codex-cli 0.0.0"\n' > "$d/codex"; chmod +x "$d/codex"
           mkpkg "@openai/codex-linux-$cpu" "$ver" '{}'
         done ;;
       @google/gemini-cli)
@@ -162,6 +162,14 @@ rm -f "$PREFIX/bin/proot"
 OUT="$(bash "$RECON" install claude codex 2>&1)"; RC=$?
 t "install claude+codex same run rc=0" test "$RC" = 0
 t "codex runs without proot" test ! -e "$PREFIX/bin/proot"
+
+# --- codex daemon over websocket ------------------------------------------
+OUT="$(bash "$RECON" codex-daemon start 2>&1)"; RC=$?
+t "codex-daemon start rc=0" test "$RC" = 0
+t "codex-daemon status running" bash "$RECON" codex-daemon status
+bash "$RECON" codex-daemon stop >/dev/null 2>&1
+OUT="$(bash "$RECON" codex-daemon status 2>&1)"; RC=$?
+t "codex-daemon status stopped rc!=0" test "$RC" != 0
 
 # --- dry run touches nothing -------------------------------------------------
 OUT="$(bash "$RECON" install claude --dry-run 2>&1)"
