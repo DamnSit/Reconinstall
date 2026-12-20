@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5 — 2026-12-20
+
+- Plain `codex` now behaves like upstream: a marked shell function in
+  ~/.bashrc (installed on codex install/fix) starts the WebSocket
+  app-server on demand and connects interactive/resume/fork sessions
+  to it; `codex --no-daemon` and subcommands pass through untouched.
+  Remove with `recon codex-daemon shell-off`.
+
 ## 0.2.4 — 2026-12-20
 
 - `recon codex [args...]`: one command — starts the WebSocket
