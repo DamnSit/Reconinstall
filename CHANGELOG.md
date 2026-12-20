@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — 2026-12-20
+
+- Interactive terminal UI: plain `recon` in a terminal (or
+  `recon tui`) opens a pure-bash ANSI menu — arrow/j/k navigation,
+  per-CLI install state and version, enter to install/update the
+  selected CLI, v verify, f fix, a install all, d doctor, q quit.
+  Non-tty invocations still print usage.
+
 ## 0.2.13 — 2026-12-20
 
 - `recon status`: installation status dashboard — per-CLI version,

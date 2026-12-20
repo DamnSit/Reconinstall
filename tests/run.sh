@@ -232,6 +232,11 @@ OUT="$(bash "$RECON" status 2>&1)"; RC=$?
 t "status shows antigravity" contains "$OUT" "antigravity"
 t "status shows summary" contains "$OUT" "CLIs installed"
 
+OUT="$(printf 'jq' | bash "$RECON" tui 2>&1)"; RC=$?
+t "tui opens and quits rc=0" test "$RC" = 0
+t "tui shows tools" contains "$OUT" "antigravity"
+t "tui shows keys" contains "$OUT" "install all"
+
 # --- dry run touches nothing -------------------------------------------------
 OUT="$(bash "$RECON" install claude --dry-run 2>&1)"
 t "dry-run prints plan" contains "$OUT" "[dry-run]"

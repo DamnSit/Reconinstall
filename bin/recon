@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.13"
+RECON_VERSION="0.3.0"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -818,6 +818,7 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
   recon doctor                 reconnaissance: check environment + tools
   recon list                   supported CLIs
   recon status                 installation status of every CLI
+  recon                        interactive terminal (arrows + enter)
   recon install <tool...>      install (claude codex gemini qwen opencode antigravity all)
   recon install npm:@scope/x   install any future npm CLI the same way
   recon update <tool...>       update to latest official release
@@ -940,9 +941,111 @@ codex_daemon() {
   esac
 }
 
+# ------------------------------------------------------- interactive TUI
+# Pure bash + ANSI, no dependencies. Plain `recon` in a terminal opens
+# it; non-tty invocations keep printing usage.
+tui_tool_state() { # echoes "mark|version"
+  local t="$1" ver dest
+  load_tool "$t"; dest="$RECON_BIN_DIR/$T_BIN"
+  ver="$(pkg_version "$T_PKG")"
+  if [ -z "$ver" ] && [ -x "$dest" ]; then
+    ver="$("$dest" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+  fi
+  if [ -n "$ver" ] && [ -L "$dest" ]; then echo "✓|$ver"
+  elif [ -n "$ver" ]; then echo "⚠|$ver"
+  else echo "✗|-"; fi
+}
+
+tui_draw() { # tui_draw <selected-index> <message>
+  local sel="$1" msg="$2" i=0 t st mark ver pid
+  printf '\033[H\033[2J'
+  printf '  Reconinstall %s — official AI CLIs on native Termux\n\n' "$RECON_VERSION"
+  printf '    %-12s %-9s %-7s %-10s %s\n' TOOL COMMAND KIND VERSION STATE
+  for t in $TOOL_NAMES; do
+    load_tool "$t"
+    st="$(tui_tool_state "$t")"; mark="${st%%|*}"; ver="${st##*|}"
+    if [ "$i" = "$sel" ]; then printf '  \033[7m> '; else printf '    '; fi
+    printf '%-12s %-9s %-7s %-10s %s %s' "$t" "$T_BIN" "$T_KIND" "$ver" "$mark" \
+      "$([ "$mark" = "✓" ] && echo installed || echo "not installed")"
+    [ "$i" = "$sel" ] && printf '\033[0m'
+    printf '\n'
+    i=$((i+1))
+  done
+  echo
+  if pid="$(codex_daemon_pid)"; then
+    echo "  codex daemon: running (pid $pid, ws://127.0.0.1:$CODEX_DAEMON_PORT)"
+  else
+    echo "  codex daemon: stopped"
+  fi
+  echo
+  echo "  ↑/↓ or j/k move · enter install/update · v verify · f fix"
+  echo "  a install all · d doctor · q quit"
+  [ -n "$msg" ] && printf '\n  %s\n' "$msg"
+}
+
+tui_run_action() { # runs with terminal restored, then waits for a key
+  local restore="$1"; shift
+  [ -n "$restore" ] && stty "$restore" 2>/dev/null
+  printf '\033[H\033[2J'
+  "$@"
+  echo
+  printf '  press any key to return…'
+  IFS= read -rsn1 _ || true
+}
+
+tui() {
+  local tools=($TOOL_NAMES) sel=0 msg="" key rest restore=""
+  if [ -t 0 ]; then
+    restore="$(stty -g 2>/dev/null)"
+    stty -echo -icanon min 1 time 0 2>/dev/null
+    trap '[ -n "'"$restore"'" ] && stty "'"$restore"'" 2>/dev/null; printf "\033[?25h\n"' EXIT INT TERM
+    printf '\033[?25l'
+  fi
+  while true; do
+    tui_draw "$sel" "$msg"; msg=""
+    IFS= read -rsn1 key || break
+    case "$key" in
+      $'\033')
+        IFS= read -rsn2 -t 0.05 rest || rest=""
+        case "$rest" in
+          '[A') sel=$(( (sel + ${#tools[@]} - 1) % ${#tools[@]} )) ;;
+          '[B') sel=$(( (sel + 1) % ${#tools[@]} )) ;;
+        esac ;;
+      k) sel=$(( (sel + ${#tools[@]} - 1) % ${#tools[@]} )) ;;
+      j) sel=$(( (sel + 1) % ${#tools[@]} )) ;;
+      q) break ;;
+      ''|$'\n'|$'\r')
+        tui_run_action "$restore" install_tool "${tools[$sel]}" latest
+        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null
+        msg="${tools[$sel]} done" ;;
+      v)
+        load_tool "${tools[$sel]}"
+        tui_run_action "$restore" verify_tool
+        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
+      f)
+        tui_run_action "$restore" main fix "${tools[$sel]}"
+        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null
+        msg="${tools[$sel]} fixed" ;;
+      a)
+        tui_run_action "$restore" main install all
+        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null
+        msg="install all done" ;;
+      d)
+        tui_run_action "$restore" doctor
+        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
+    esac
+  done
+  [ -n "$restore" ] && stty "$restore" 2>/dev/null
+  printf '\033[?25h\n'
+  trap - EXIT INT TERM
+}
+
 # --------------------------------------------------------------------- main
 main() {
-  local cmd="${1:-help}"; [ $# -gt 0 ] && shift
+  local cmd="${1:-}"; [ $# -gt 0 ] && shift
+  if [ -z "$cmd" ]; then
+    if [ -t 0 ] && [ -t 1 ]; then tui; return $?; else usage; return 0; fi
+  fi
   local args=() a
   for a in "$@"; do
     case "$a" in
@@ -957,6 +1060,7 @@ main() {
     doctor) doctor ;;
     list) list_tools ;;
     status) status_tools ;;
+    tui) tui ;;
     version|--version|-v) echo "reconinstall $RECON_VERSION" ;;
     help|--help|-h) usage ;;
     install|update)
