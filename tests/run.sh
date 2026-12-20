@@ -228,6 +228,10 @@ OUT="$(bash "$RECON" codex --yolo 2>&1)"; RC=$?
 t "recon codex connects via remote" bash -c 'grep -q "codex-cli" <<<"$1"' _ "$OUT"
 bash "$RECON" codex-daemon stop >/dev/null 2>&1
 
+OUT="$(bash "$RECON" status 2>&1)"; RC=$?
+t "status shows antigravity" contains "$OUT" "antigravity"
+t "status shows summary" contains "$OUT" "CLIs installed"
+
 # --- dry run touches nothing -------------------------------------------------
 OUT="$(bash "$RECON" install claude --dry-run 2>&1)"
 t "dry-run prints plan" contains "$OUT" "[dry-run]"

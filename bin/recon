@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.12"
+RECON_VERSION="0.2.13"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -772,12 +772,52 @@ list_tools() {
   echo "Any other npm CLI:  recon install npm:@scope/name [--bin cmd] [--kind js|glibc|musl]"
 }
 
+status_tools() {
+  local t ver dest state mark installed=0 total=0 pid
+  echo "Reconinstall $RECON_VERSION — installation status"
+  echo
+  printf '  %-12s %-9s %-10s %-14s %s\n' TOOL COMMAND VERSION LAUNCHER STATE
+  for t in $TOOL_NAMES; do
+    total=$((total+1))
+    load_tool "$t"
+    dest="$RECON_BIN_DIR/$T_BIN"
+    ver="$(pkg_version "$T_PKG")"
+    if [ -z "$ver" ] && [ -x "$dest" ]; then
+      ver="$("$dest" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+    fi
+    if [ -L "$dest" ]; then state="native symlink"; mark="✓"
+    elif [ -f "$dest" ] && grep -q "reconinstall-wrapper" "$dest" 2>/dev/null; then state="fallback wrapper"; mark="⚠"
+    elif [ -e "$dest" ]; then state="present"; mark="⚠"
+    else state="missing"; mark="✗"; fi
+    if [ -n "$ver" ] && [ "$mark" = "✓" ]; then installed=$((installed+1)); fi
+    [ -n "$ver" ] || ver="-"
+    printf '  %-12s %-9s %-10s %-14s %s %s\n' "$t" "$T_BIN" "$ver" "$state" "$mark" \
+      "$([ "$mark" = "✓" ] && echo installed || echo "not installed — recon install $t")"
+  done
+  echo
+  if pid="$(codex_daemon_pid)"; then
+    echo "  codex daemon: running (pid $pid, ws://127.0.0.1:$CODEX_DAEMON_PORT)"
+  else
+    echo "  codex daemon: stopped (plain 'codex' starts it; 'codex --no-daemon' bypasses)"
+  fi
+  grep -q "reconinstall-env" "$HOME/.bashrc" 2>/dev/null \
+    && echo "  env block:    ~/.bashrc ✓" \
+    || echo "  env block:    missing — recon fix claude"
+  grep -q "reconinstall-codex-fn" "$HOME/.bashrc" 2>/dev/null \
+    && echo "  codex shell:  plain 'codex' uses daemon ✓" \
+    || echo "  codex shell:  not installed — recon fix codex"
+  echo
+  echo "  $installed/$total CLIs installed and verified-ready"
+  [ "$installed" = "$total" ]
+}
+
 usage() {
   cat <<EOF
 Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the errors.
 
   recon doctor                 reconnaissance: check environment + tools
   recon list                   supported CLIs
+  recon status                 installation status of every CLI
   recon install <tool...>      install (claude codex gemini qwen opencode antigravity all)
   recon install npm:@scope/x   install any future npm CLI the same way
   recon update <tool...>       update to latest official release
@@ -916,6 +956,7 @@ main() {
   case "$cmd" in
     doctor) doctor ;;
     list) list_tools ;;
+    status) status_tools ;;
     version|--version|-v) echo "reconinstall $RECON_VERSION" ;;
     help|--help|-h) usage ;;
     install|update)

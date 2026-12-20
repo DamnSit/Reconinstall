@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.13 — 2026-12-20
+
+- `recon status`: installation status dashboard — per-CLI version,
+  launcher state (native symlink / fallback / missing), codex daemon
+  state, shell env/function blocks, and an installed/total summary.
+  Exit code 0 only when every CLI is installed.
+
 ## 0.2.12 — 2026-12-20
 
 - Tidied the package list: `recon list` now shows tool, command,
