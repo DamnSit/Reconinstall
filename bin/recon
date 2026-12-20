@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.10"
+RECON_VERSION="0.2.11"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -604,8 +604,16 @@ install_antigravity() {
   [ -n "$url" ] && [ -n "$sha" ] || die "antigravity manifest parse failed"
   info "downloading antigravity $version (resumable)"
   local payload="$work/agy.tar.gz" attempt
+  # Single-connection curl crawled at ~22 KB/s on device for this 83 MB
+  # tarball. aria2c with parallel range connections is the fix.
+  have aria2c || pkg_install aria2 || true
   for attempt in 1 2 3 4 5; do
-    if curl -fL --http1.1 -C - --retry 3 --retry-delay 2 -o "$payload" "$url"; then
+    if have aria2c; then
+      if aria2c -x 16 -s 16 -k 1M --continue=true --max-tries=3 \
+           --summary-interval=5 -d "$work" -o "agy.tar.gz" "$url"; then
+        break
+      fi
+    elif curl -fL -# -C - --retry 3 --retry-delay 2 -o "$payload" "$url"; then
       break
     fi
     warn "download interrupted (attempt $attempt/5) — resuming"

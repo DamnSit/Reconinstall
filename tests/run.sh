@@ -119,6 +119,17 @@ chmod +x "$STUB/pkg" "$STUB/npm" "$STUB/curl"
 mkdir -p "$PREFIX/glibc/lib" "$PREFIX/glibc/etc"
 touch "$PREFIX/glibc/lib/ld-linux-aarch64.so.1" "$PREFIX/glibc/lib/ld-linux-x86-64.so.2"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$STUB/patchelf"; chmod +x "$STUB/patchelf"
+cat > "$STUB/aria2c" <<'EOS'
+#!/usr/bin/env bash
+dir=""; out=""; prev=""
+for a in "$@"; do
+  [ "$prev" = "-d" ] && dir="$a"
+  [ "$prev" = "-o" ] && out="$a"
+  prev="$a"
+done
+cp "$HOME/agy-fake.tar.gz" "$dir/$out"
+EOS
+chmod +x "$STUB/aria2c"
 # grun/proot stubs also on PATH once "installed" into $PREFIX/bin
 export PATH="$PREFIX/bin:$PATH"
 # rg/git/curl may exist on host; node must exist for js wrappers.

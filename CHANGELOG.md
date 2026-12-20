@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.11 — 2026-12-20
+
+- Device-report fix: single-connection curl downloaded the 83 MB
+  Antigravity tarball at ~22 KB/s (~1 hour). Now uses aria2c with 16
+  parallel range connections (installed via pkg if missing), curl
+  resume as fallback.
+
 ## 0.2.10 — 2026-12-20
 
 - Device-report fix: Google's installer curl was Killed mid-download
