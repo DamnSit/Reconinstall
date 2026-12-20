@@ -29,7 +29,9 @@ if [ -f "$SRC" ] && [ "$SRC" != "$DEST" ]; then
   echo "→ installing recon from local clone"
 else
   echo "→ downloading recon from $RAW/bin/recon"
-  curl --proto '=https' --tlsv1.2 -fsSL "$RAW/bin/recon" -o "$TMP"
+  # Cache-bust: raw.githubusercontent caches for minutes after a push,
+  # which once served a stale recon right after a fix landed.
+  curl --proto '=https' --tlsv1.2 -fsSL "$RAW/bin/recon?t=$(date +%s)" -o "$TMP"
 fi
 
 # Sanity: must be our script, must parse.
