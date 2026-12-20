@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.11"
+RECON_VERSION="0.2.12"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -756,13 +756,19 @@ doctor() {
 }
 
 list_tools() {
-  local t
-  printf '%-8s %-28s %-6s %s\n' TOOL PACKAGE KIND DESCRIPTION
+  local t ver
+  printf '%-12s %-9s %-28s %-7s %-10s %s\n' TOOL COMMAND PACKAGE KIND INSTALLED DESCRIPTION
   for t in $TOOL_NAMES; do
     load_tool "$t"
-    printf '%-8s %-28s %-6s %s\n' "$t" "$T_PKG" "$T_KIND" "$T_DESC"
+    ver="$(pkg_version "$T_PKG")"
+    if [ -z "$ver" ] && [ -x "$RECON_BIN_DIR/$T_BIN" ]; then
+      ver="$("$RECON_BIN_DIR/$T_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+    fi
+    [ -n "$ver" ] || ver="-"
+    printf '%-12s %-9s %-28s %-7s %-10s %s\n' "$t" "$T_BIN" "$T_PKG" "$T_KIND" "$ver" "$T_DESC"
   done
   echo
+  echo "Install all:  recon install all"
   echo "Any other npm CLI:  recon install npm:@scope/name [--bin cmd] [--kind js|glibc|musl]"
 }
 

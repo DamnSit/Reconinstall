@@ -60,6 +60,8 @@ Flags: `--dry-run`, `--no-pkg-update`, `--offline` (doctor), `--force`.
 | `codex` | `@openai/codex` | musl | npm skips the `codex-linux-arm64` alias package; musl resolver/TLS look in `/etc`, which doesn't exist | `--os=linux` install (tarball fallback), native exec, DNS path byte-patched to `/sdcard/dns.conf` |
 | `gemini` | `@google/gemini-cli` | js | `#!/usr/bin/env node` shebang is a dead path; native optional deps (node-pty, keytar) are glibc `.node` files that can't load under Bionic | install *without* `--os` override so native optionals are skipped, shebang rewritten to Termux node, symlinked natively |
 | `qwen` | `@qwen-code/qwen-code` | js | same as Gemini, plus Node ≥ 22 requirement | same as Gemini, Node version enforced before install |
+| `opencode` | `opencode-ai` | glibc | main package declares os/cpu (EBADPLATFORM on android), musl variant is dynamically linked with no loader on Android, postinstall placeholder copy | `--os=linux --force` install (tarball fallback), glibc platform package patchelfed to Termux glibc |
+| `agy` | Antigravity CLI (Google) | bionic | no npm package; official installer download gets killed / crawls single-connection on device | official manifest + SHA512 flow with aria2c parallel resumable download, native Bionic build linked into `$PREFIX/bin` |
 
 Full failure catalogue: [docs/PROBLEMS.md](docs/PROBLEMS.md).
 Adding the next CLI: [docs/ADDING-A-TOOL.md](docs/ADDING-A-TOOL.md).

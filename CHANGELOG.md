@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.12 — 2026-12-20
+
+- Tidied the package list: `recon list` now shows tool, command,
+  official package, kind, installed version, and description in
+  aligned columns; README supported-CLIs table gained the missing
+  OpenCode and Antigravity rows.
+
 ## 0.2.11 — 2026-12-20
 
 - Device-report fix: single-connection curl downloaded the 83 MB
