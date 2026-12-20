@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.1.1"
+RECON_VERSION="0.1.2"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -174,7 +174,13 @@ ensure_dirs() {
 ensure_mirror() {
   local chosen="$PREFIX/etc/termux/chosen_mirrors"
   local default="$PREFIX/etc/termux/mirrors/default"
-  [ -e "$chosen" ] && return 0
+  if [ -e "$chosen" ]; then
+    # A symlink to the "all" pseudo-group still tests every mirror.
+    case "$(readlink "$chosen" 2>/dev/null)" in
+      */all|all) ;;
+      *) return 0 ;;
+    esac
+  fi
   [ -f "$default" ] || return 0
   info "no Termux mirror selected — preselecting default mirror (skips worldwide mirror testing)"
   run ln -sfn "$default" "$chosen" || warn "could not preselect mirror; pkg will test mirrors itself (slow, not stuck)"
@@ -189,8 +195,14 @@ pkg_install() { # pkg_install <pkg...>
   fi
   ensure_mirror
   if [ "$PKG_UPDATED" = 0 ] && [ "$NO_PKG_UPDATE" = 0 ]; then
-    info "pkg update"
-    run pkg update -y || warn "pkg update failed (mirror trouble?) — continuing"
+    local attempt
+    for attempt in 1 2 3; do
+      info "pkg update (attempt $attempt/3)"
+      if run pkg update -y; then PKG_UPDATED=1; break; fi
+      warn "pkg update failed (mirror trouble?)"
+      [ "$attempt" = 3 ] && warn "continuing with existing package lists — installs may fail if lists are stale"
+      sleep $((attempt * 2))
+    done
     PKG_UPDATED=1
   fi
   info "pkg install -y $*"
@@ -199,12 +211,27 @@ pkg_install() { # pkg_install <pkg...>
 
 ensure_grun() {
   have grun && return 0
+  case "${TERMUX_VERSION:-}" in
+    *googleplay*)
+      die "this is the Google Play build of Termux — glibc packages (grun) do not work on it. Install Termux from F-Droid or GitHub releases, then re-run: recon install claude" ;;
+  esac
   info "installing glibc-runner (grun) — glibc binaries cannot exec on Bionic without it"
-  pkg_install glibc-repo || true
+  # glibc-runner lives in the glibc repo, enabled by the glibc-repo package.
+  # Do not swallow failures here: a silent glibc-repo failure surfaces later
+  # as the misleading "Unable to locate package glibc-runner".
+  if ! pkg_install glibc-repo; then
+    die "pkg install glibc-repo failed (see output above). Fix pkg/mirror first: termux-change-repo, then recon install claude"
+  fi
   PKG_UPDATED=0 # glibc-repo adds a new repo; refresh before installing from it
-  pkg_install glibc-runner || pkg_install grun || true
+  if ! pkg_install glibc-runner; then
+    warn "glibc-runner not found yet — refreshing package lists and retrying once"
+    PKG_UPDATED=0
+    pkg_install glibc-runner || pkg_install grun || true
+  fi
   if ! have grun && [ "$DRY_RUN" = 0 ]; then
-    die "grun still missing. Try manually: pkg install glibc-repo && pkg update && pkg install glibc-runner"
+    err "grun still missing. Diagnostics:"
+    ls "$PREFIX/etc/apt/sources.list.d/" 2>/dev/null | sed 's/^/    sources: /' >&2
+    die "try manually: pkg install glibc-repo && pkg update && pkg install glibc-runner — and send 'recon doctor' output if it still fails"
   fi
 }
 
@@ -467,6 +494,11 @@ doctor() {
   echo "Reconinstall $RECON_VERSION — doctor"
   echo "  prefix:   $PREFIX"
   if is_termux; then ok "Termux detected"; else warn "Termux NOT detected"; fail=1; fi
+  case "${TERMUX_VERSION:-}" in
+    *googleplay*) warn "Google Play build of Termux — glibc/grun (claude) will not work; use F-Droid/GitHub build" ;;
+    "") ;;
+    *) ok "Termux version $TERMUX_VERSION" ;;
+  esac
   if [ -n "$CPU" ]; then ok "arch $(uname -m) → npm cpu $CPU"; else err "arch $(uname -m) unsupported"; fail=1; fi
   [ -w "$PREFIX" ] && ok "prefix writable" || { err "prefix not writable"; fail=1; }
   if have node; then

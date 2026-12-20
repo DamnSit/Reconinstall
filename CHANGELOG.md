@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 — 2026-12-20
+
+- Device-report fix: `pkg update` retries 3x instead of failing once and
+  continuing on stale lists; `glibc-repo` install failures are no longer
+  swallowed (they surfaced as misleading "Unable to locate package
+  glibc-runner"); glibc-runner install retries after a list refresh;
+  mirror preselection also replaces the "all mirrors" pseudo-group;
+  Google Play Termux build is detected (glibc/grun cannot work there).
+
 ## 0.1.1 — 2026-12-20
 
 - Fresh-Termux fix from first device report: when no mirror is selected,
