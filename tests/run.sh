@@ -52,6 +52,7 @@ case "$1" in
   uninstall) rm -rf "$NM/${@: -1}" ;;
   install)
     spec="${@: -1}"; pkg="${spec%@*}"; ver="${spec##*@}"
+    [ -n "${RECON_TEST_FAIL_PKG:-}" ] && [ "$pkg" = "$RECON_TEST_FAIL_PKG" ] && exit 1
     [ "$ver" = latest ] && ver="9.9.9"
     case "$pkg" in
       @anthropic-ai/claude-code)
@@ -236,6 +237,12 @@ OUT="$(printf 'jq' | bash "$RECON" tui 2>&1)"; RC=$?
 t "tui opens and quits rc=0" test "$RC" = 0
 t "tui shows tools" contains "$OUT" "antigravity"
 t "tui shows keys" contains "$OUT" "install all"
+
+# --- one tool failing must not abort the rest (fresh-Termux install all) -----
+OUT="$(RECON_TEST_FAIL_PKG=@google/gemini-cli bash "$RECON" install gemini qwen 2>&1)"; RC=$?
+t "install gemini(fail)+qwen rc!=0" test "$RC" != 0
+t "qwen still installed after gemini died" contains "$OUT" "qwen 9.9.9 installed and verified"
+t "install summary names the failure" contains "$OUT" "failed: gemini"
 
 # --- dry run touches nothing -------------------------------------------------
 OUT="$(bash "$RECON" install claude --dry-run 2>&1)"

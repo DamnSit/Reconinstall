@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.2 — 2026-12-20
+
+- Failure isolation: each tool in `recon install all` (and each TUI
+  action) now runs in a subshell, so one tool dying mid-install — npm
+  failure, missing deps on a fresh Termux — no longer aborts the
+  remaining tools or kicks you out of the interactive menu. Multi-tool
+  installs end with a summary naming any failures and the retry
+  command. `pkg update` still runs only once per session (marker file
+  shared across the subshells).
+
 ## 0.3.1 — 2026-12-20
 
 - Device-report fixes: TUI layout now adapts to terminal width

@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.3.1"
+RECON_VERSION="0.3.2"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -26,6 +26,16 @@ FORCE=0
 OFFLINE=0
 PKG_UPDATED=0
 BASE_READY=0
+# install_tool runs in a subshell per tool (so one tool's die cannot abort
+# `install all` or kill the TUI); a marker file carries "pkg update already
+# done this session" across those subshells ($$ is the parent PID in bash).
+PKG_MARKER="$RECON_HOME/.pkg-updated.$$"
+pkg_is_updated() { [ "$PKG_UPDATED" = 1 ] || [ -f "$PKG_MARKER" ]; }
+mark_pkg_updated() {
+  PKG_UPDATED=1
+  if [ "$DRY_RUN" = 0 ] && [ -d "$RECON_HOME" ]; then : > "$PKG_MARKER" 2>/dev/null || true; fi
+}
+clear_pkg_updated() { PKG_UPDATED=0; rm -f "$PKG_MARKER" 2>/dev/null || true; }
 
 # ---------------------------------------------------------------- utilities
 if [ -t 1 ]; then
@@ -82,7 +92,7 @@ ensure_node_works() {
   warn "node exists but cannot start (half-updated Termux libraries?) — running pkg upgrade to resync"
   ensure_mirror
   run pkg upgrade -y || warn "pkg upgrade reported an error"
-  PKG_UPDATED=1
+  mark_pkg_updated
   if ! node -v >/dev/null 2>&1 && [ "$DRY_RUN" = 0 ]; then
     die "node still cannot start after pkg upgrade. Run manually: pkg update && pkg upgrade -y, then recon install again"
   fi
@@ -223,16 +233,16 @@ pkg_install() { # pkg_install <pkg...>
     return 0
   fi
   ensure_mirror
-  if [ "$PKG_UPDATED" = 0 ] && [ "$NO_PKG_UPDATE" = 0 ]; then
+  if ! pkg_is_updated && [ "$NO_PKG_UPDATE" = 0 ]; then
     local attempt
     for attempt in 1 2 3; do
       info "pkg update (attempt $attempt/3)"
-      if run pkg update -y; then PKG_UPDATED=1; break; fi
+      if run pkg update -y; then mark_pkg_updated; break; fi
       warn "pkg update failed (mirror trouble?)"
       [ "$attempt" = 3 ] && warn "continuing with existing package lists — installs may fail if lists are stale"
       sleep $((attempt * 2))
     done
-    PKG_UPDATED=1
+    mark_pkg_updated
   fi
   info "pkg install -y $*"
   run pkg install -y "$@"
@@ -251,10 +261,10 @@ ensure_grun() {
   if ! pkg_install glibc-repo; then
     die "pkg install glibc-repo failed (see output above). Fix pkg/mirror first: termux-change-repo, then recon install claude"
   fi
-  PKG_UPDATED=0 # glibc-repo adds a new repo; refresh before installing from it
+  clear_pkg_updated # glibc-repo adds a new repo; refresh before installing from it
   if ! pkg_install glibc-runner; then
     warn "glibc-runner not found yet — refreshing package lists and retrying once"
-    PKG_UPDATED=0
+    clear_pkg_updated
     pkg_install glibc-runner || pkg_install grun || true
   fi
   if ! have grun && [ "$DRY_RUN" = 0 ]; then
@@ -1006,13 +1016,16 @@ tui_draw() { # tui_draw <selected-index> <message>
 }
 
 tui_run_action() { # runs with terminal restored, then waits for a key
-  local restore="$1"; shift
+  local restore="$1" rc=0; shift
   [ -n "$restore" ] && stty "$restore" 2>/dev/null
   printf '\033[H\033[2J'
-  "$@"
+  # Subshell: a die inside an action must not kill the menu.
+  ( "$@" ) || rc=$?
+  [ "$rc" != 0 ] && err "action failed (rc=$rc) — returning to menu"
   echo
   printf '  press any key to return…'
   IFS= read -rsn1 _ || true
+  return "$rc"
 }
 
 tui() {
@@ -1037,21 +1050,30 @@ tui() {
       j) sel=$(( (sel + 1) % ${#tools[@]} )) ;;
       q) break ;;
       ''|$'\n'|$'\r')
-        tui_run_action "$restore" install_tool "${tools[$sel]}" latest
-        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null
-        msg="${tools[$sel]} done" ;;
+        if tui_run_action "$restore" install_tool "${tools[$sel]}" latest; then
+          msg="${tools[$sel]} done"
+        else
+          msg="${tools[$sel]} FAILED — see output above"
+        fi
+        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
       v)
         load_tool "${tools[$sel]}"
         tui_run_action "$restore" verify_tool
         [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
       f)
-        tui_run_action "$restore" main fix "${tools[$sel]}"
-        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null
-        msg="${tools[$sel]} fixed" ;;
+        if tui_run_action "$restore" main fix "${tools[$sel]}"; then
+          msg="${tools[$sel]} fixed"
+        else
+          msg="${tools[$sel]} fix FAILED — see output above"
+        fi
+        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
       a)
-        tui_run_action "$restore" main install all
-        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null
-        msg="install all done" ;;
+        if tui_run_action "$restore" main install all; then
+          msg="install all done"
+        else
+          msg="install all finished with failures — see summary above"
+        fi
+        [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
       d)
         tui_run_action "$restore" doctor
         [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
@@ -1087,7 +1109,7 @@ main() {
     help|--help|-h) usage ;;
     install|update)
       [ "${#args[@]}" -gt 0 ] || die "usage: recon $cmd <tool...|all>"
-      local targets=() opts=() t name ver rc=0 i
+      local targets=() opts=() failed=() t name ver rc=0 i
       for ((i=0; i<${#args[@]}; i++)); do
         case "${args[i]}" in
           --bin|--kind) opts+=("${args[i]}" "${args[i+1]:-}"); i=$((i+1)) ;;
@@ -1102,8 +1124,20 @@ main() {
           npm:*) ;;
           *@*) name="${t%@*}"; ver="${t##*@}" ;;
         esac
-        install_tool "$name" "$ver" "${opts[@]}" || rc=1
+        # Subshell per tool: die in one tool (npm failure, missing deps)
+        # must not abort the rest of `install all` on a fresh Termux.
+        ( install_tool "$name" "$ver" "${opts[@]}" ) || { rc=1; failed+=("$name"); }
       done
+      rm -f "$PKG_MARKER" 2>/dev/null || true
+      if [ "${#targets[@]}" -gt 1 ]; then
+        echo
+        if [ "${#failed[@]}" = 0 ]; then
+          ok "install summary: ${#targets[@]}/${#targets[@]} succeeded"
+        else
+          err "install summary: $(( ${#targets[@]} - ${#failed[@]} ))/${#targets[@]} succeeded — failed: ${failed[*]}"
+          err "retry just those: recon install ${failed[*]}"
+        fi
+      fi
       return "$rc"
       ;;
     fix|verify)
