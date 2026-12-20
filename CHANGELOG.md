@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 — 2026-12-20
+
+- Device-report fixes: TUI layout now adapts to terminal width
+  (compact columns under 64 cols, so pinch zoom no longer wraps rows
+  into a mess), and installed-state detection gained fallbacks
+  (sed version parse when node yields nothing, PATH lookup for the
+  launcher) after the TUI showed installed CLIs as missing.
+
 ## 0.3.0 — 2026-12-20
 
 - Interactive terminal UI: plain `recon` in a terminal (or
