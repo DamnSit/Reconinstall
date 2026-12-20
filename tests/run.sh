@@ -171,6 +171,10 @@ bash "$RECON" codex-daemon stop >/dev/null 2>&1
 OUT="$(bash "$RECON" codex-daemon status 2>&1)"; RC=$?
 t "codex-daemon status stopped rc!=0" test "$RC" != 0
 
+OUT="$(bash "$RECON" codex --yolo 2>&1)"; RC=$?
+t "recon codex connects via remote" bash -c 'grep -q "codex-cli" <<<"$1"' _ "$OUT"
+bash "$RECON" codex-daemon stop >/dev/null 2>&1
+
 # --- dry run touches nothing -------------------------------------------------
 OUT="$(bash "$RECON" install claude --dry-run 2>&1)"
 t "dry-run prints plan" contains "$OUT" "[dry-run]"

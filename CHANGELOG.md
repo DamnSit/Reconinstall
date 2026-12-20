@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4 — 2026-12-20
+
+- `recon codex [args...]`: one command — starts the WebSocket
+  app-server if needed, then opens the Codex TUI connected to it
+  (default `--yolo`). No more start/status/connect sequence.
+
 ## 0.2.3 — 2026-12-20
 
 - Device-report fix: codex app-server started by `recon codex-daemon`

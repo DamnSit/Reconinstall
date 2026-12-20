@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.3"
+RECON_VERSION="0.2.4"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -687,6 +687,8 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
   recon fix <tool...>          rewrite native launcher + verify (after pkg upgrade)
   recon verify <tool...>       run --version on installed tools
   recon uninstall <tool...>    remove package + launcher (config kept)
+  recon codex [args...]        start daemon if needed + open codex TUI
+                               (default args: --yolo)
   recon codex-daemon <start|stop|status|restart>
                                Codex app-server over loopback WebSocket
                                (managed daemon socket needs writable /tmp,
@@ -820,6 +822,11 @@ main() {
       return "$rc"
       ;;
     codex-daemon) codex_daemon "${args[0]:-status}" ;;
+    codex)
+      codex_daemon start >/dev/null || { codex_daemon start; return 1; }
+      [ "${#args[@]}" -gt 0 ] || args=(--yolo)
+      exec codex "${args[@]}" --remote "ws://127.0.0.1:$CODEX_DAEMON_PORT"
+      ;;
     uninstall)
       [ "${#args[@]}" -gt 0 ] || die "usage: recon uninstall <tool...>"
       local t; for t in "${args[@]}"; do uninstall_tool "$t"; done
