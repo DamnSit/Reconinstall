@@ -79,6 +79,14 @@ case "$1" in
         mkpkg "$pkg" "$ver" '{"gemini":"bundle/gemini.js"}'
         mkdir -p "$NM/$pkg/bundle"
         printf '#!/usr/bin/env node\nconsole.log("0.0.0");\n' > "$NM/$pkg/bundle/gemini.js" ;;
+      opencode-ai)
+        mkpkg "$pkg" "$ver" '{"opencode":"bin/opencode.exe"}'
+        for cpu in arm64 x64; do
+          d="$NM/opencode-linux-$cpu-musl/bin"; mkdir -p "$d"
+          printf '#!/usr/bin/env bash\necho "1.0.0"\n' > "$d/opencode"; chmod +x "$d/opencode"
+          mkpkg "opencode-linux-$cpu-musl" "$ver" '{}'
+        done
+        mkdir -p "$NM/$pkg/bin"; echo placeholder > "$NM/$pkg/bin/opencode.exe" ;;
       @qwen-code/qwen-code)
         mkpkg "$pkg" "$ver" '{"qwen":"cli-entry.js"}'
         printf '#!/usr/bin/env node\nconsole.log("0.0.0");\n' > "$NM/$pkg/cli-entry.js" ;;
@@ -103,6 +111,7 @@ t "list shows claude" contains "$OUT" "claude"
 t "list shows codex"  contains "$OUT" "@openai/codex"
 t "list shows gemini" contains "$OUT" "@google/gemini-cli"
 t "list shows qwen"   contains "$OUT" "@qwen-code/qwen-code"
+t "list shows opencode" contains "$OUT" "opencode-ai"
 OUT="$(bash "$RECON" version)"
 t "version" contains "$OUT" "reconinstall"
 
@@ -142,6 +151,12 @@ t "qwen native symlink launcher" test -L "$PREFIX/bin/qwen"
 t "gemini --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/gemini"
 t "qwen --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/qwen"
 
+# --- opencode ---------------------------------------------------------------
+OUT="$(bash "$RECON" install opencode 2>&1)"; RC=$?
+t "install opencode rc=0" test "$RC" = 0
+t "opencode native symlink launcher" test -L "$PREFIX/bin/opencode"
+t "opencode --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/opencode"
+
 # --- generic future CLI ------------------------------------------------------
 OUT="$(bash "$RECON" install npm:@acme/future-cli 2>&1)"; RC=$?
 t "generic npm install rc=0" test "$RC" = 0
@@ -149,7 +164,7 @@ t "generic launcher exists" test -x "$PREFIX/bin/future-cli"
 
 # --- fix / verify / uninstall ----------------------------------------------
 OUT="$(bash "$RECON" verify all 2>&1)"; RC=$?
-t "verify all rc=0" test "$RC" = 0
+t "verify all rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
 rm -f "$PREFIX/bin/claude"
 OUT="$(bash "$RECON" fix claude 2>&1)"; RC=$?
 t "fix claude rc=0" test "$RC" = 0

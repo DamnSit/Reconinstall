@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.2.5"
+RECON_VERSION="0.2.6"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -109,7 +109,7 @@ pkg_version() { # pkg_version <npm-package> -> installed version or empty
 #   T_NODE    minimum Node.js major
 #   T_DESC    one-line description
 # Adding a future CLI = adding one case here. See docs/ADDING-A-TOOL.md.
-TOOL_NAMES="claude codex gemini qwen"
+TOOL_NAMES="claude codex gemini qwen opencode"
 T_NAME=""; T_PKG=""; T_BIN=""; T_KIND=""; T_NODE=22; T_DESC=""
 
 load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
@@ -127,6 +127,9 @@ load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
     qwen)
       T_PKG="@qwen-code/qwen-code"; T_BIN="qwen"; T_KIND="js"
       T_DESC="Qwen Code (Alibaba) — Node bundle, native optionals skipped" ;;
+    opencode)
+      T_PKG="opencode-ai"; T_BIN="opencode"; T_KIND="musl"
+      T_DESC="OpenCode (SST) — musl binary, native, no proot" ;;
     npm:*)
       T_PKG="${1#npm:}"; T_BIN="${T_PKG##*/}"; T_KIND="js"
       T_DESC="generic npm CLI ($T_PKG)" ;;
@@ -152,6 +155,8 @@ platform_pkg() { # platform_pkg <tool> <version>
       echo "@anthropic-ai/claude-code-linux-$CPU|@anthropic-ai/claude-code-linux-$CPU@$ver|claude" ;;
     codex)
       echo "@openai/codex-linux-$CPU|@openai/codex-linux-$CPU@npm:@openai/codex@$ver-linux-$CPU|vendor/$TRIPLE/bin/codex" ;;
+    opencode)
+      echo "opencode-linux-$CPU-musl|opencode-linux-$CPU-musl@$ver|bin/opencode" ;;
     *) echo "" ;;
   esac
 }
@@ -302,10 +307,14 @@ npm_install_official() { # npm_install_official <version-spec>
       # THE core fix: npm on Termux reports platform "android", so the
       # linux platform package (os:["linux"]) is skipped as incompatible.
       # Tell npm the truth about the binary we intend to run.
-      args+=(--os=linux --cpu="$CPU" --libc=glibc)
-      # Claude's postinstall copies the binary over a placeholder and does
-      # not know platform "android"; our wrapper execs the real binary.
-      [ "$T_NAME" = claude ] && args+=(--ignore-scripts)
+      if [ "$T_NAME" = opencode ]; then
+        args+=(--os=linux --cpu="$CPU" --libc=musl)
+      else
+        args+=(--os=linux --cpu="$CPU" --libc=glibc)
+      fi
+      # Claude/OpenCode postinstalls copy the binary over a placeholder
+      # and do not know platform "android"; we link the real binary.
+      case "$T_NAME" in claude|opencode) args+=(--ignore-scripts) ;; esac
       ;;
     js)
       # Deliberately NO --os override: native optional deps (node-pty,
@@ -681,7 +690,7 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
 
   recon doctor                 reconnaissance: check environment + tools
   recon list                   supported CLIs
-  recon install <tool...>      install (claude codex gemini qwen all)
+  recon install <tool...>      install (claude codex gemini qwen opencode all)
   recon install npm:@scope/x   install any future npm CLI the same way
   recon update <tool...>       update to latest official release
   recon fix <tool...>          rewrite native launcher + verify (after pkg upgrade)

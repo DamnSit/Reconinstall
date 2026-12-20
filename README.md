@@ -21,7 +21,7 @@ No proot-distro. No root. No forked binaries. Native Termux only.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash
 recon doctor          # reconnaissance first: what is broken, what is missing
-recon install all     # claude + codex + gemini + qwen
+recon install all     # claude + codex + gemini + qwen + opencode
 ```
 
 Or one at a time:

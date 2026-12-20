@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6 — 2026-12-20
+
+- OpenCode added to the registry (`recon install opencode`, included
+  in `all`): official `opencode-ai` package, musl platform binary
+  (`opencode-linux-<cpu>-musl`) forced in with --os/--cpu/--libc=musl,
+  postinstall placeholder copy skipped, native symlink launcher.
+
 ## 0.2.5 — 2026-12-20
 
 - Plain `codex` now behaves like upstream: a marked shell function in
