@@ -1,0 +1,585 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Reconinstall — make official AI CLI installs work on native Termux.
+#
+# The official installers assume desktop Linux: glibc or musl, /usr/bin/env,
+# /etc/resolv.conf, and an npm that reports platform "linux". Termux is
+# Android/Bionic with its own prefix, and npm there reports "android", so
+# platform optionalDependencies are silently skipped and native binaries
+# either never arrive or cannot exec. Reconinstall does reconnaissance
+# first (doctor), fixes the environment, installs the *official* package,
+# forces the correct platform binary in, puts a small wrapper in front of
+# it, then verifies --version actually runs. If verification fails and a
+# previous version existed, it rolls back.
+#
+# Usage: recon <doctor|list|install|update|fix|verify|uninstall> [tool...]
+# Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
+set -uo pipefail
+
+RECON_VERSION="0.1.0"
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
+RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
+RECON_NM="${RECON_NM:-$PREFIX/lib/node_modules}"
+DRY_RUN=0
+NO_PKG_UPDATE=0
+FORCE=0
+OFFLINE=0
+PKG_UPDATED=0
+BASE_READY=0
+
+# ---------------------------------------------------------------- utilities
+if [ -t 1 ]; then
+  C_OK=$'\033[0;32m'; C_WARN=$'\033[1;33m'; C_ERR=$'\033[0;31m'
+  C_INFO=$'\033[0;36m'; C_DIM=$'\033[0;90m'; C_OFF=$'\033[0m'
+else
+  C_OK=""; C_WARN=""; C_ERR=""; C_INFO=""; C_DIM=""; C_OFF=""
+fi
+ok()   { printf '%s✓%s %s\n' "$C_OK" "$C_OFF" "$*"; }
+info() { printf '%s→%s %s\n' "$C_INFO" "$C_OFF" "$*"; }
+warn() { printf '%s⚠%s %s\n' "$C_WARN" "$C_OFF" "$*" >&2; }
+err()  { printf '%s✗%s %s\n' "$C_ERR" "$C_OFF" "$*" >&2; }
+die()  { err "$*"; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Run a mutating command, honoring --dry-run.
+run() {
+  if [ "$DRY_RUN" = 1 ]; then printf '%s[dry-run]%s %s\n' "$C_DIM" "$C_OFF" "$*"; return 0; fi
+  "$@"
+}
+
+arch_cpu() { # echoes npm cpu name
+  case "$(uname -m)" in
+    aarch64|arm64) echo arm64 ;;
+    x86_64|amd64)  echo x64 ;;
+    *) echo "" ;;
+  esac
+}
+CPU="$(arch_cpu)"
+case "$CPU" in
+  arm64) TRIPLE="aarch64-unknown-linux-musl" ;;
+  x64)   TRIPLE="x86_64-unknown-linux-musl" ;;
+  *)     TRIPLE="" ;;
+esac
+
+is_termux() {
+  [ -n "${TERMUX_VERSION:-}" ] && return 0
+  case "$PREFIX" in *com.termux*) return 0 ;; esac
+  [ -d /data/data/com.termux/files/usr ]
+}
+
+node_major() {
+  have node || { echo 0; return; }
+  node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'
+}
+
+pkg_version() { # pkg_version <npm-package> -> installed version or empty
+  local pj="$RECON_NM/$1/package.json"
+  [ -f "$pj" ] || return 0
+  if have node; then
+    node -e 'try{console.log(require(process.argv[1]).version||"")}catch(e){}' "$pj" 2>/dev/null
+  else
+    sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$pj" | head -1
+  fi
+}
+
+# ------------------------------------------------------------------ registry
+# One entry per supported CLI. Fields:
+#   T_PKG     official npm package (the real upstream package, unmodified)
+#   T_BIN     command name users type
+#   T_KIND    glibc  = native glibc binary, needs grun (glibc-runner)
+#             musl   = native musl binary, needs proot /etc binds
+#             js     = Node.js bundle, needs node-exec wrapper (shebang fix)
+#   T_NODE    minimum Node.js major
+#   T_DESC    one-line description
+# Adding a future CLI = adding one case here. See docs/ADDING-A-TOOL.md.
+TOOL_NAMES="claude codex gemini qwen"
+T_NAME=""; T_PKG=""; T_BIN=""; T_KIND=""; T_NODE=22; T_DESC=""
+
+load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
+  T_NAME="$1"; T_PKG=""; T_BIN=""; T_KIND=""; T_NODE=22; T_DESC=""
+  case "$1" in
+    claude)
+      T_PKG="@anthropic-ai/claude-code"; T_BIN="claude"; T_KIND="glibc"
+      T_DESC="Claude Code (Anthropic) — native glibc binary via grun" ;;
+    codex)
+      T_PKG="@openai/codex"; T_BIN="codex"; T_KIND="musl"
+      T_DESC="Muse (OpenAI) — native musl binary via proot binds" ;;
+    gemini)
+      T_PKG="@google/gemini-cli"; T_BIN="gemini"; T_KIND="js"; T_NODE=20
+      T_DESC="Gemini CLI (Google) — Node bundle, native optionals skipped" ;;
+    qwen)
+      T_PKG="@qwen-code/qwen-code"; T_BIN="qwen"; T_KIND="js"
+      T_DESC="Qwen Code (Alibaba) — Node bundle, native optionals skipped" ;;
+    npm:*)
+      T_PKG="${1#npm:}"; T_BIN="${T_PKG##*/}"; T_KIND="js"
+      T_DESC="generic npm CLI ($T_PKG)" ;;
+    *) return 1 ;;
+  esac
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --bin)  T_BIN="$2"; shift 2 ;;
+      --kind) T_KIND="$2"; shift 2 ;;
+      *) err "unknown option for tool: $1"; return 1 ;;
+    esac
+  done
+  case "$T_KIND" in glibc|musl|js) ;; *) err "kind must be glibc|musl|js"; return 1 ;; esac
+}
+
+# Platform package (the optionalDependency npm skips on android) per tool.
+# Echoes: <node_modules-dir>|<npm-spec-to-pack>|<binary-relative-path>
+platform_pkg() { # platform_pkg <tool> <version>
+  local ver="$2"
+  case "$1" in
+    claude)
+      echo "@anthropic-ai/claude-code-linux-$CPU|@anthropic-ai/claude-code-linux-$CPU@$ver|claude" ;;
+    codex)
+      echo "@openai/codex-linux-$CPU|@openai/codex-linux-$CPU@npm:@openai/codex@$ver-linux-$CPU|vendor/$TRIPLE/bin/codex" ;;
+    *) echo "" ;;
+  esac
+}
+
+native_binary() { # native_binary <tool> -> absolute path or empty
+  local spec dir rel
+  spec="$(platform_pkg "$1" "$(pkg_version "$T_PKG")")"
+  [ -n "$spec" ] || return 0
+  dir="${spec%%|*}"; rel="${spec##*|}"
+  echo "$RECON_NM/$dir/$rel"
+}
+
+js_entry() { # js_entry -> absolute path of the package's bin entry
+  local pj="$RECON_NM/$T_PKG/package.json" rel=""
+  [ -f "$pj" ] || return 0
+  if have node; then
+    rel="$(node -e '
+      const p=require(process.argv[1]), b=p.bin;
+      if (typeof b==="string") console.log(b);
+      else if (b) console.log(b[process.argv[2]] || Object.values(b)[0] || "");
+    ' "$pj" "$T_BIN" 2>/dev/null)"
+  fi
+  [ -n "$rel" ] && echo "$RECON_NM/$T_PKG/$rel"
+}
+
+# ------------------------------------------------------------- environment
+ensure_dirs() {
+  run mkdir -p "$RECON_HOME/state" "$RECON_HOME/logs" "$RECON_HOME/etc" \
+               "$PREFIX/tmp" "$RECON_BIN_DIR"
+  # Android has no /tmp; npm and native binaries break without this.
+  export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
+}
+
+pkg_install() { # pkg_install <pkg...>
+  [ $# -gt 0 ] || return 0
+  if ! have pkg; then
+    [ "$FORCE" = 1 ] || die "pkg not found — Reconinstall targets native Termux (use --force to override)"
+    warn "pkg not found, skipping: $*"
+    return 0
+  fi
+  if [ "$PKG_UPDATED" = 0 ] && [ "$NO_PKG_UPDATE" = 0 ]; then
+    info "pkg update"
+    run pkg update -y || warn "pkg update failed (mirror trouble?) — continuing"
+    PKG_UPDATED=1
+  fi
+  info "pkg install -y $*"
+  run pkg install -y "$@"
+}
+
+ensure_grun() {
+  have grun && return 0
+  info "installing glibc-runner (grun) — glibc binaries cannot exec on Bionic without it"
+  pkg_install glibc-repo || true
+  PKG_UPDATED=0 # glibc-repo adds a new repo; refresh before installing from it
+  pkg_install glibc-runner || pkg_install grun || true
+  if ! have grun && [ "$DRY_RUN" = 0 ]; then
+    die "grun still missing. Try manually: pkg install glibc-repo && pkg update && pkg install glibc-runner"
+  fi
+}
+
+ensure_base() { # ensure_base <kind> <min-node>
+  [ "$BASE_READY" = 1 ] && return 0
+  ensure_dirs
+  local missing=() cmd pkgname
+  for pair in "node:nodejs" "git:git" "rg:ripgrep" "curl:curl" "tar:tar"; do
+    cmd="${pair%%:*}"; pkgname="${pair##*:}"
+    have "$cmd" || missing+=("$pkgname")
+  done
+  [ "$1" = musl ] && { have proot || missing+=("proot"); }
+  [ -f "$PREFIX/etc/tls/cert.pem" ] || missing+=("ca-certificates")
+  if [ "${#missing[@]}" -gt 0 ]; then
+    info "installing base packages: ${missing[*]}"
+    pkg_install "${missing[@]}" || die "base package install failed: ${missing[*]}"
+  fi
+  if [ "$(node_major)" -lt "$2" ]; then
+    info "Node.js $(node -v 2>/dev/null || echo missing) is below required v$2 — upgrading"
+    pkg_install nodejs || die "could not install Node.js >= $2"
+    if [ "$DRY_RUN" = 0 ] && [ "$(node_major)" -lt "$2" ]; then
+      die "Node.js is still $(node -v). $T_NAME needs >= v$2. Run: pkg upgrade nodejs"
+    fi
+  fi
+  have npm || die "npm not found after installing nodejs"
+  [ "$1" = glibc ] && ensure_grun
+  BASE_READY=1
+}
+
+# resolv.conf for musl/glibc resolvers: Termux's own if present, else a
+# generated fallback (Android exposes DNS via netd, not /etc/resolv.conf).
+ensure_resolv() {
+  [ -f "$PREFIX/etc/resolv.conf" ] && return 0
+  local f="$RECON_HOME/etc/resolv.conf"
+  [ -f "$f" ] && return 0
+  ensure_dirs
+  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] write fallback $f"; return 0; fi
+  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$f"
+  warn "no $PREFIX/etc/resolv.conf — generated fallback DNS in $f (edit it if you use a VPN/custom DNS)"
+}
+
+# ------------------------------------------------------------------ install
+npm_install_official() { # npm_install_official <version-spec>
+  local spec="$T_PKG@$1" attempt
+  local args=(install -g --no-fund --no-audit --loglevel=error)
+  case "$T_KIND" in
+    glibc|musl)
+      # THE core fix: npm on Termux reports platform "android", so the
+      # linux platform package (os:["linux"]) is skipped as incompatible.
+      # Tell npm the truth about the binary we intend to run.
+      args+=(--os=linux --cpu="$CPU" --libc=glibc)
+      # Claude's postinstall copies the binary over a placeholder and does
+      # not know platform "android"; our wrapper execs the real binary.
+      [ "$T_NAME" = claude ] && args+=(--ignore-scripts)
+      ;;
+    js)
+      # Deliberately NO --os override: native optional deps (node-pty,
+      # keytar, sharp...) ship glibc .node files that cannot dlopen under
+      # Bionic Node. Skipping them lets the bundle use its fallbacks.
+      ;;
+  esac
+  for attempt in 1 2 3; do
+    info "npm ${args[*]} $spec  (attempt $attempt/3)"
+    if run npm "${args[@]}" "$spec"; then return 0; fi
+    warn "npm install failed (attempt $attempt)"
+    [ "$attempt" = 3 ] && return 1
+    run npm cache verify >/dev/null 2>&1 || true
+    sleep $((attempt * 3))
+  done
+}
+
+# If npm still skipped the platform package, fetch the official tarball
+# directly and unpack it where npm would have put it. Deterministic.
+ensure_platform_binary() {
+  [ "$T_KIND" = js ] && return 0
+  local bin; bin="$(native_binary "$T_NAME")"
+  if [ -n "$bin" ] && [ -x "$bin" ]; then ok "platform binary present: $bin"; return 0; fi
+  [ "$DRY_RUN" = 1 ] && { info "[dry-run] would fetch platform package tarball directly"; return 0; }
+  local ver spec dir pack_spec rel work tgz entry
+  ver="$(pkg_version "$T_PKG")"
+  [ -n "$ver" ] || die "$T_PKG is not installed; cannot resolve platform package version"
+  spec="$(platform_pkg "$T_NAME" "$ver")"
+  [ -n "$spec" ] || die "no platform package mapping for $T_NAME"
+  dir="${spec%%|*}"; pack_spec="$(echo "$spec" | cut -d'|' -f2)"; rel="${spec##*|}"
+  warn "npm skipped the platform package (android != linux) — fetching official tarball: $pack_spec"
+  work="$(mktemp -d "$PREFIX/tmp/recon.XXXXXX")" || die "mktemp failed"
+  # shellcheck disable=SC2064
+  trap "rm -rf '$work'" RETURN
+  ( cd "$work" && npm pack --loglevel=error "$pack_spec" >/dev/null ) \
+    || die "npm pack $pack_spec failed"
+  tgz="$(ls "$work"/*.tgz 2>/dev/null | head -1)"
+  [ -n "$tgz" ] || die "npm pack produced no tarball"
+  while IFS= read -r entry; do
+    case "$entry" in
+      ""|/*|../*|*/../*|*/..) die "unsafe tar entry: $entry" ;;
+    esac
+  done <<EOF
+$(tar -tzf "$tgz")
+EOF
+  mkdir -p "$work/x"
+  tar -xzf "$tgz" -C "$work/x" || die "tar extract failed"
+  [ -f "$work/x/package/$rel" ] || die "binary $rel missing from $pack_spec tarball"
+  rm -rf "$RECON_NM/$dir"
+  mkdir -p "$(dirname "$RECON_NM/$dir")"
+  mv "$work/x/package" "$RECON_NM/$dir"
+  chmod +x "$RECON_NM/$dir/$rel" 2>/dev/null || true
+  # Sibling helpers (codex-resources, rg, bwrap...) must stay executable too.
+  find "$RECON_NM/$dir" -type f \( -name codex -o -name rg -o -name bwrap \
+    -o -name 'codex-*' \) -exec chmod +x {} + 2>/dev/null || true
+  ok "platform binary installed: $RECON_NM/$dir/$rel"
+}
+
+# ------------------------------------------------------------------ wrapper
+# The wrapper is the whole runtime contract. It is a real file, never
+# written through npm's bin symlink (writing through the symlink overwrites
+# the package's own entry point — a known self-corruption bug).
+write_wrapper() {
+  local dest="$RECON_BIN_DIR/$T_BIN" bin entry
+  ensure_dirs
+  case "$T_KIND" in
+    glibc)
+      bin="$(native_binary "$T_NAME")"
+      [ -n "$bin" ] || bin="$RECON_NM/$T_PKG/$T_BIN"
+      ;;
+    musl)
+      bin="$(native_binary "$T_NAME")"
+      [ -n "$bin" ] || bin="$RECON_NM/$T_PKG/$T_BIN"
+      ensure_resolv
+      ;;
+    js)
+      entry="$(js_entry)"
+      [ -n "$entry" ] || entry="$RECON_NM/$T_PKG/$T_BIN"
+      ;;
+  esac
+  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] write wrapper $dest ($T_KIND)"; return 0; fi
+  rm -f "$dest" # break npm's symlink first; never write through it
+  {
+    echo "#!$PREFIX/bin/bash"
+    echo "# reconinstall-wrapper: $T_NAME v1 — regenerate with: recon fix $T_NAME"
+    echo "export TMPDIR=\"\${TMPDIR:-$PREFIX/tmp}\""
+    case "$T_KIND" in
+      glibc)
+        # Auto-update would replace this with a directly-exec'd glibc
+        # binary that cannot start on Bionic. Update via: recon update
+        [ "$T_NAME" = claude ] && echo "export DISABLE_AUTOUPDATER=1"
+        echo "exec grun \"$bin\" \"\$@\""
+        ;;
+      musl)
+        cat <<WRAP
+export SSL_CERT_FILE="\${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}"
+args=()
+for pair in \\
+  "$PREFIX/etc/resolv.conf:/etc/resolv.conf" \\
+  "$RECON_HOME/etc/resolv.conf:/etc/resolv.conf" \\
+  "$PREFIX/etc/hosts:/etc/hosts" \\
+  "$PREFIX/etc/tls/cert.pem:/etc/ssl/certs/ca-certificates.crt" \\
+  "$PREFIX/tmp:/tmp"; do
+  src="\${pair%%:*}"; dst="\${pair##*:}"
+  [ -e "\$src" ] && args+=(-b "\$src:\$dst")
+done
+exec proot "\${args[@]}" "$bin" "\$@"
+WRAP
+        ;;
+      js)
+        # Exec the bundle with Node directly: its #!/usr/bin/env shebang
+        # points at a path that does not exist on Android.
+        echo "exec node \"$entry\" \"\$@\""
+        ;;
+    esac
+  } > "$dest"
+  chmod +x "$dest"
+  ok "wrapper: $dest"
+}
+
+verify_tool() { # verify_tool -> 0 if --version runs
+  local dest="$RECON_BIN_DIR/$T_BIN" out
+  [ "$DRY_RUN" = 1 ] && { info "[dry-run] verify $T_BIN --version"; return 0; }
+  [ -x "$dest" ] || { err "$dest missing or not executable"; return 1; }
+  if have timeout; then
+    out="$(timeout 60 "$dest" --version 2>&1)"
+  else
+    out="$("$dest" --version 2>&1)"
+  fi
+  if [ $? -eq 0 ] && [ -n "$out" ]; then
+    ok "$T_BIN --version → $(echo "$out" | head -1)"
+    return 0
+  fi
+  err "$T_BIN --version failed: $(echo "$out" | head -3)"
+  diagnose
+  return 1
+}
+
+diagnose() {
+  local bin; bin="$(native_binary "$T_NAME")"
+  echo "  recon diagnosis for $T_NAME:" >&2
+  echo "    arch=$(uname -m) cpu=$CPU node=$(node -v 2>/dev/null || echo none) npm=$(npm -v 2>/dev/null || echo none)" >&2
+  echo "    grun=$(command -v grun || echo MISSING) proot=$(command -v proot || echo MISSING)" >&2
+  if [ -n "$bin" ]; then
+    echo "    binary=$bin exists=$([ -f "$bin" ] && echo yes || echo NO) exec=$([ -x "$bin" ] && echo yes || echo NO)" >&2
+    have file && file "$bin" 2>/dev/null | sed 's/^/    /' >&2
+  fi
+  echo "    try: recon doctor   |   recon fix $T_NAME   |   recon install $T_NAME" >&2
+}
+
+record_state() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  ensure_dirs
+  printf 'tool=%s\npkg=%s\nversion=%s\nkind=%s\nbin=%s\ninstalled_at=%s\n' \
+    "$T_NAME" "$T_PKG" "$(pkg_version "$T_PKG")" "$T_KIND" "$T_BIN" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RECON_HOME/state/$T_NAME"
+}
+
+install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
+  local name="$1" want="${2:-latest}" prev=""
+  shift 2 2>/dev/null || shift $#
+  load_tool "$name" "$@" || die "unknown tool: $name (known: $TOOL_NAMES, or npm:<package>)"
+  [ -n "$CPU" ] || die "unsupported architecture: $(uname -m) (need aarch64 or x86_64)"
+  if ! is_termux && [ "$FORCE" = 0 ] && [ "$DRY_RUN" = 0 ]; then
+    die "not running in Termux (PREFIX=$PREFIX). Official installers work on desktop Linux; use --force if you really mean it."
+  fi
+  prev="$(pkg_version "$T_PKG")"
+  [ -n "$prev" ] && info "$T_NAME currently at $prev"
+  ensure_base "$T_KIND" "$T_NODE"
+  if ! npm_install_official "$want"; then
+    die "official package install failed for $T_PKG@$want (network? registry? see output above)"
+  fi
+  ensure_platform_binary
+  write_wrapper
+  if verify_tool; then
+    record_state
+    ok "$T_NAME $(pkg_version "$T_PKG") installed and verified. Run: $T_BIN"
+    return 0
+  fi
+  # Verification failed: roll back to the previous working version.
+  if [ -n "$prev" ] && [ "$prev" != "$(pkg_version "$T_PKG")" ]; then
+    warn "rolling back $T_NAME to $prev"
+    if npm_install_official "$prev"; then
+      ensure_platform_binary; write_wrapper
+      verify_tool && { record_state; warn "$T_NAME restored to $prev"; return 1; }
+    fi
+  fi
+  die "$T_NAME installed but does not run. Run 'recon doctor' and open an issue with its output."
+}
+
+uninstall_tool() {
+  load_tool "$1" || die "unknown tool: $1"
+  local dest="$RECON_BIN_DIR/$T_BIN"
+  info "npm uninstall -g $T_PKG"
+  run npm uninstall -g --loglevel=error "$T_PKG" || warn "npm uninstall reported an error"
+  if [ -f "$dest" ] && grep -q "reconinstall-wrapper: $T_NAME" "$dest" 2>/dev/null; then
+    run rm -f "$dest"; ok "removed wrapper $dest"
+  fi
+  run rm -f "$RECON_HOME/state/$T_NAME"
+  ok "$T_NAME uninstalled (your config in ~/, e.g. ~/.claude, was left untouched)"
+}
+
+# ------------------------------------------------------------------- doctor
+doctor() {
+  local fail=0
+  echo "Reconinstall $RECON_VERSION — doctor"
+  echo "  prefix:   $PREFIX"
+  if is_termux; then ok "Termux detected"; else warn "Termux NOT detected"; fail=1; fi
+  if [ -n "$CPU" ]; then ok "arch $(uname -m) → npm cpu $CPU"; else err "arch $(uname -m) unsupported"; fail=1; fi
+  [ -w "$PREFIX" ] && ok "prefix writable" || { err "prefix not writable"; fail=1; }
+  if have node; then
+    if [ "$(node_major)" -ge 22 ]; then ok "node $(node -v)"; else warn "node $(node -v) (<22: qwen/claude need 22+)"; fi
+  else err "node missing — recon install will pkg install nodejs"; fail=1; fi
+  have npm  && ok "npm $(npm -v)"            || { err "npm missing"; fail=1; }
+  have git  && ok "git present"              || warn "git missing (CLIs use it for repo context)"
+  have rg   && ok "ripgrep present"          || warn "ripgrep missing (CLIs fall back to slow search)"
+  have grun && ok "grun present (glibc bridge)" || warn "grun missing — needed for claude; recon install claude adds it"
+  have proot && ok "proot present (/etc binds)" || warn "proot missing — needed for codex; recon install codex adds it"
+  [ -f "$PREFIX/etc/tls/cert.pem" ] && ok "CA certificates present" || warn "CA bundle missing (TLS failures likely)"
+  [ -f "$PREFIX/etc/resolv.conf" ] || [ -f "$RECON_HOME/etc/resolv.conf" ] \
+    && ok "resolv.conf available for native binaries" \
+    || warn "no resolv.conf — native binaries will fail DNS; recon install codex generates one"
+  if [ "$OFFLINE" = 0 ] && have curl; then
+    if curl -fsSI --max-time 10 https://registry.npmjs.org/ >/dev/null 2>&1; then
+      ok "npm registry reachable"
+    else
+      warn "npm registry unreachable (offline? VPN? DNS?)"
+    fi
+  fi
+  echo "  tools:"
+  local t ver dest state
+  for t in $TOOL_NAMES; do
+    load_tool "$t"
+    ver="$(pkg_version "$T_PKG")"; dest="$RECON_BIN_DIR/$T_BIN"
+    if [ -z "$ver" ]; then state="not installed"
+    elif [ -f "$dest" ] && grep -q "reconinstall-wrapper" "$dest" 2>/dev/null; then state="$ver, wrapper ok"
+    else state="$ver, WRAPPER MISSING — run: recon fix $t"; fi
+    printf '    %-8s %s\n' "$t" "$state"
+  done
+  [ "$fail" = 0 ] && ok "environment ready" || err "environment has blocking problems (see above)"
+  return "$fail"
+}
+
+list_tools() {
+  local t
+  printf '%-8s %-28s %-6s %s\n' TOOL PACKAGE KIND DESCRIPTION
+  for t in $TOOL_NAMES; do
+    load_tool "$t"
+    printf '%-8s %-28s %-6s %s\n' "$t" "$T_PKG" "$T_KIND" "$T_DESC"
+  done
+  echo
+  echo "Any other npm CLI:  recon install npm:@scope/name [--bin cmd] [--kind js|glibc|musl]"
+}
+
+usage() {
+  cat <<EOF
+Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the errors.
+
+  recon doctor                 reconnaissance: check environment + tools
+  recon list                   supported CLIs
+  recon install <tool...>      install (claude codex gemini qwen all)
+  recon install npm:@scope/x   install any future npm CLI the same way
+  recon update <tool...>       update to latest official release
+  recon fix <tool...>          rewrite wrapper + verify (after pkg upgrade)
+  recon verify <tool...>       run --version on installed tools
+  recon uninstall <tool...>    remove package + wrapper (config kept)
+
+Flags: --dry-run  --no-pkg-update  --offline (doctor)  --force
+Pin a version: recon install claude@2.1.353
+EOF
+}
+
+# --------------------------------------------------------------------- main
+main() {
+  local cmd="${1:-help}"; [ $# -gt 0 ] && shift
+  local args=() a
+  for a in "$@"; do
+    case "$a" in
+      --dry-run) DRY_RUN=1 ;;
+      --no-pkg-update) NO_PKG_UPDATE=1 ;;
+      --offline) OFFLINE=1 ;;
+      --force) FORCE=1 ;;
+      *) args+=("$a") ;;
+    esac
+  done
+  case "$cmd" in
+    doctor) doctor ;;
+    list) list_tools ;;
+    version|--version|-v) echo "reconinstall $RECON_VERSION" ;;
+    help|--help|-h) usage ;;
+    install|update)
+      [ "${#args[@]}" -gt 0 ] || die "usage: recon $cmd <tool...|all>"
+      local targets=() opts=() t name ver rc=0 i
+      for ((i=0; i<${#args[@]}; i++)); do
+        case "${args[i]}" in
+          --bin|--kind) opts+=("${args[i]}" "${args[i+1]:-}"); i=$((i+1)) ;;
+          all) targets+=($TOOL_NAMES) ;;
+          *) targets+=("${args[i]}") ;;
+        esac
+      done
+      for t in "${targets[@]}"; do
+        name="$t"; ver="latest"
+        # name@version, but not for scoped npm: specs
+        case "$t" in
+          npm:*) ;;
+          *@*) name="${t%@*}"; ver="${t##*@}" ;;
+        esac
+        install_tool "$name" "$ver" "${opts[@]}" || rc=1
+      done
+      return "$rc"
+      ;;
+    fix|verify)
+      [ "${#args[@]}" -gt 0 ] || die "usage: recon $cmd <tool...>"
+      local rc=0 t
+      for t in "${args[@]}"; do
+        [ "$t" = all ] && t="$TOOL_NAMES"
+        for t in $t; do
+          load_tool "$t" || die "unknown tool: $t"
+          if [ "$cmd" = fix ]; then
+            ensure_base "$T_KIND" "$T_NODE"
+            ensure_platform_binary
+            write_wrapper
+          fi
+          verify_tool || rc=1
+        done
+      done
+      return "$rc"
+      ;;
+    uninstall)
+      [ "${#args[@]}" -gt 0 ] || die "usage: recon uninstall <tool...>"
+      local t; for t in "${args[@]}"; do uninstall_tool "$t"; done
+      ;;
+    *) err "unknown command: $cmd"; usage; return 1 ;;
+  esac
+}
+
+main "$@"

@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Reconinstall tests: fake Termux prefix + stubbed pkg/npm/grun/proot.
+# No network, no real installs. Run: bash tests/run.sh
+set -uo pipefail
+cd "$(dirname "$0")/.."
+RECON="$PWD/bin/recon"
+PASS=0; FAIL=0
+t() { # t <name> <condition...>
+  local name="$1"; shift
+  if "$@" >/dev/null 2>&1; then echo "ok   $name"; PASS=$((PASS+1));
+  else echo "FAIL $name"; FAIL=$((FAIL+1)); fi
+}
+contains() { grep -qF "$2" <<<"$1"; }
+
+bash -n "$RECON" || { echo "syntax error"; exit 1; }
+bash -n install.sh || { echo "install.sh syntax error"; exit 1; }
+echo "ok   syntax"
+
+# --- fake Termux -----------------------------------------------------------
+FAKE="$(mktemp -d)"
+trap 'rm -rf "$FAKE"' EXIT
+export PREFIX="$FAKE/data/data/com.termux/files/usr"
+export HOME="$FAKE/home"
+export RECON_HOME="$HOME/.reconinstall"
+mkdir -p "$PREFIX/bin" "$PREFIX/lib/node_modules" "$PREFIX/etc/tls" "$HOME"
+touch "$PREFIX/etc/tls/cert.pem"
+ln -sf "$(command -v bash)" "$PREFIX/bin/bash"  # wrapper shebang target
+STUB="$FAKE/stubs"; mkdir -p "$STUB"
+export PATH="$STUB:$PATH"
+
+# Stub pkg: succeeds, creates grun/proot when asked.
+cat > "$STUB/pkg" <<'EOS'
+#!/usr/bin/env bash
+for a in "$@"; do
+  case "$a" in
+    glibc-runner|grun) printf '#!/usr/bin/env bash\nexec "$@"\n' > "$PREFIX/bin/grun"; chmod +x "$PREFIX/bin/grun" ;;
+    proot) printf '#!/usr/bin/env bash\nwhile [ "${1:-}" = -b ]; do shift 2; done\nexec "$@"\n' > "$PREFIX/bin/proot"; chmod +x "$PREFIX/bin/proot" ;;
+  esac
+done
+exit 0
+EOS
+# Stub npm: "installs" fake packages incl. platform binaries that print a version.
+cat > "$STUB/npm" <<'EOS'
+#!/usr/bin/env bash
+NM="$PREFIX/lib/node_modules"
+mkpkg() { mkdir -p "$NM/$1"; printf '{"name":"%s","version":"%s","bin":%s}\n' "$1" "$2" "$3" > "$NM/$1/package.json"; }
+case "$1" in
+  -v) echo 10.0.0 ;;
+  uninstall) rm -rf "$NM/${@: -1}" ;;
+  install)
+    spec="${@: -1}"; pkg="${spec%@*}"; ver="${spec##*@}"
+    [ "$ver" = latest ] && ver="9.9.9"
+    case "$pkg" in
+      @anthropic-ai/claude-code)
+        mkpkg "$pkg" "$ver" '{"claude":"bin/claude.exe"}'
+        # Simulate npm honoring --os=linux: platform package arrives.
+        if [[ " $* " == *" --os=linux "* ]]; then
+          d="$NM/@anthropic-ai/claude-code-linux-arm64"; mkdir -p "$d"
+          printf '#!/usr/bin/env bash\necho "2.1.0 (Claude Code)"\n' > "$d/claude"; chmod +x "$d/claude"
+          mkpkg "@anthropic-ai/claude-code-linux-arm64" "$ver" '{}'
+          # x64 hosts (CI) need the x64 dir too
+          d2="$NM/@anthropic-ai/claude-code-linux-x64"; mkdir -p "$d2"
+          cp "$d/claude" "$d2/claude"; mkpkg "@anthropic-ai/claude-code-linux-x64" "$ver" '{}'
+        fi
+        mkdir -p "$NM/$pkg/bin"; echo placeholder > "$NM/$pkg/bin/claude.exe"
+        ln -sf "$NM/$pkg/bin/claude.exe" "$PREFIX/bin/claude" ;;
+      @openai/codex)
+        mkpkg "$pkg" "$ver" '{"codex":"bin/codex.js"}'
+        for triple in aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+          cpu=arm64; [ "$triple" = x86_64-unknown-linux-musl ] && cpu=x64
+          d="$NM/@openai/codex-linux-$cpu/vendor/$triple/bin"; mkdir -p "$d"
+          printf '#!/usr/bin/env bash\necho "codex-cli 0.0.0"\n' > "$d/codex"; chmod +x "$d/codex"
+          mkpkg "@openai/codex-linux-$cpu" "$ver" '{}'
+        done ;;
+      @google/gemini-cli)
+        mkpkg "$pkg" "$ver" '{"gemini":"bundle/gemini.js"}'
+        mkdir -p "$NM/$pkg/bundle"
+        printf '#!/usr/bin/env node\nconsole.log("0.0.0");\n' > "$NM/$pkg/bundle/gemini.js" ;;
+      @qwen-code/qwen-code)
+        mkpkg "$pkg" "$ver" '{"qwen":"cli-entry.js"}'
+        printf '#!/usr/bin/env node\nconsole.log("0.0.0");\n' > "$NM/$pkg/cli-entry.js" ;;
+      *) mkpkg "$pkg" "$ver" "{\"${pkg##*/}\":\"index.js\"}"
+         printf 'console.log("0.0.0");\n' > "$NM/$pkg/index.js" ;;
+    esac ;;
+  *) exit 0 ;;
+esac
+EOS
+chmod +x "$STUB/pkg" "$STUB/npm"
+# grun/proot stubs also on PATH once "installed" into $PREFIX/bin
+export PATH="$PREFIX/bin:$PATH"
+# rg/git/curl may exist on host; node must exist for js wrappers.
+command -v node >/dev/null || { echo "node required to run tests"; exit 1; }
+
+# --- list / version ---------------------------------------------------------
+OUT="$(bash "$RECON" list)"
+t "list shows claude" contains "$OUT" "claude"
+t "list shows codex"  contains "$OUT" "@openai/codex"
+t "list shows gemini" contains "$OUT" "@google/gemini-cli"
+t "list shows qwen"   contains "$OUT" "@qwen-code/qwen-code"
+OUT="$(bash "$RECON" version)"
+t "version" contains "$OUT" "reconinstall"
+
+# --- doctor (offline) -------------------------------------------------------
+OUT="$(bash "$RECON" doctor --offline 2>&1)"
+t "doctor detects termux" contains "$OUT" "Termux detected"
+t "doctor lists tools"    contains "$OUT" "not installed"
+
+# --- install claude (glibc path) -------------------------------------------
+OUT="$(bash "$RECON" install claude 2>&1)"; RC=$?
+t "install claude rc=0" test "$RC" = 0
+t "claude wrapper marker" grep -q "reconinstall-wrapper: claude" "$PREFIX/bin/claude"
+t "claude wrapper uses grun" grep -q "exec grun" "$PREFIX/bin/claude"
+t "claude wrapper disables autoupdater" grep -q "DISABLE_AUTOUPDATER=1" "$PREFIX/bin/claude"
+t "claude placeholder NOT overwritten through symlink" \
+  grep -qx "placeholder" "$PREFIX/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+t "claude --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/claude"
+t "state recorded" test -f "$RECON_HOME/state/claude"
+
+# --- install codex (musl path) ---------------------------------------------
+OUT="$(bash "$RECON" install codex 2>&1)"; RC=$?
+t "install codex rc=0" test "$RC" = 0
+t "codex wrapper uses proot" grep -q "exec proot" "$PREFIX/bin/codex"
+t "codex wrapper binds resolv.conf" grep -q "/etc/resolv.conf" "$PREFIX/bin/codex"
+t "fallback resolv.conf generated" test -f "$RECON_HOME/etc/resolv.conf"
+t "codex --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/codex"
+
+# --- install gemini + qwen (js path) ---------------------------------------
+OUT="$(bash "$RECON" install gemini qwen 2>&1)"; RC=$?
+t "install gemini+qwen rc=0" test "$RC" = 0
+t "gemini wrapper execs node bundle" grep -q "exec node .*bundle/gemini.js" "$PREFIX/bin/gemini"
+t "qwen wrapper execs node entry" grep -q "exec node .*cli-entry.js" "$PREFIX/bin/qwen"
+t "gemini --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/gemini"
+t "qwen --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/qwen"
+
+# --- generic future CLI ------------------------------------------------------
+OUT="$(bash "$RECON" install npm:@acme/future-cli 2>&1)"; RC=$?
+t "generic npm install rc=0" test "$RC" = 0
+t "generic wrapper exists" test -x "$PREFIX/bin/future-cli"
+
+# --- fix / verify / uninstall ----------------------------------------------
+OUT="$(bash "$RECON" verify all 2>&1)"; RC=$?
+t "verify all rc=0" test "$RC" = 0
+rm -f "$PREFIX/bin/claude"
+OUT="$(bash "$RECON" fix claude 2>&1)"; RC=$?
+t "fix claude rc=0" test "$RC" = 0
+t "fix rewrote wrapper" grep -q "reconinstall-wrapper: claude" "$PREFIX/bin/claude"
+OUT="$(bash "$RECON" uninstall gemini 2>&1)"; RC=$?
+t "uninstall gemini rc=0" test "$RC" = 0
+t "uninstall removed wrapper" test ! -e "$PREFIX/bin/gemini"
+
+# --- dry run touches nothing -------------------------------------------------
+OUT="$(bash "$RECON" install claude --dry-run 2>&1)"
+t "dry-run prints plan" contains "$OUT" "[dry-run]"
+
+# --- unknown tool fails cleanly ----------------------------------------------
+bash "$RECON" install nosuchtool >/dev/null 2>&1
+t "unknown tool rc!=0" test "$?" != 0
+
+echo
+echo "passed: $PASS  failed: $FAIL"
+[ "$FAIL" = 0 ]
