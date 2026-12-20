@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.1.4"
+RECON_VERSION="0.2.0"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -104,8 +104,8 @@ pkg_version() { # pkg_version <npm-package> -> installed version or empty
 #   T_PKG     official npm package (the real upstream package, unmodified)
 #   T_BIN     command name users type
 #   T_KIND    glibc  = native glibc binary, needs grun (glibc-runner)
-#             musl   = native musl binary, needs proot /etc binds
-#             js     = Node.js bundle, needs node-exec wrapper (shebang fix)
+#             musl   = static musl binary, runs natively (DNS path patched)
+#             js     = Node.js bundle, shebang fixed to Termux node
 #   T_NODE    minimum Node.js major
 #   T_DESC    one-line description
 # Adding a future CLI = adding one case here. See docs/ADDING-A-TOOL.md.
@@ -117,10 +117,10 @@ load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
   case "$1" in
     claude)
       T_PKG="@anthropic-ai/claude-code"; T_BIN="claude"; T_KIND="glibc"
-      T_DESC="Claude Code (Anthropic) — native glibc binary via grun" ;;
+      T_DESC="Claude Code (Anthropic) — glibc binary patchelfed to Termux glibc" ;;
     codex)
       T_PKG="@openai/codex"; T_BIN="codex"; T_KIND="musl"
-      T_DESC="Muse (OpenAI) — native musl binary via proot binds" ;;
+      T_DESC="Muse (OpenAI) — static musl binary, native, no proot" ;;
     gemini)
       T_PKG="@google/gemini-cli"; T_BIN="gemini"; T_KIND="js"; T_NODE=20
       T_DESC="Gemini CLI (Google) — Node bundle, native optionals skipped" ;;
@@ -254,7 +254,7 @@ ensure_grun() {
 
 ensure_base() { # ensure_base <kind> <min-node>
   # No early return: kind-specific deps differ per tool (grun vs proot),
-  # and caching readiness after claude once skipped proot for codex.
+  # and caching readiness after claude once skipped deps for codex.
   # Everything below is check-then-install, so re-entry is cheap.
   ensure_dirs
   local missing=() cmd pkgname
@@ -262,7 +262,6 @@ ensure_base() { # ensure_base <kind> <min-node>
     cmd="${pair%%:*}"; pkgname="${pair##*:}"
     have "$cmd" || missing+=("$pkgname")
   done
-  [ "$1" = musl ] && { have proot || missing+=("proot"); }
   [ -f "$PREFIX/etc/tls/cert.pem" ] || missing+=("ca-certificates")
   if [ "${#missing[@]}" -gt 0 ]; then
     info "installing base packages: ${missing[*]}"
@@ -365,66 +364,144 @@ EOF
   ok "platform binary installed: $RECON_NM/$dir/$rel"
 }
 
-# ------------------------------------------------------------------ wrapper
-# The wrapper is the whole runtime contract. It is a real file, never
-# written through npm's bin symlink (writing through the symlink overwrites
-# the package's own entry point — a known self-corruption bug).
-write_wrapper() {
-  local dest="$RECON_BIN_DIR/$T_BIN" bin entry
+# ----------------------------------------------------------------- launcher
+# Native-first: no proot, no wrapper scripts where the binary can run as
+# itself. $PREFIX/bin/<tool> is a symlink to the real binary/entry, exactly
+# like npm would leave it, after the minimum in-place fixes:
+#   glibc: patchelf interpreter+RPATH to Termux's glibc (grun wrapper only
+#          as automatic fallback if the patched binary fails verification)
+#   musl:  static binary runs as-is; the /etc/resolv.conf path literal is
+#          byte-patched to /sdcard/dns.conf (same length) for DNS
+#   js:    entry shebang rewritten to Termux's node
+# Environment the tools expect (TERMUX_VERSION for clipboardy, CA bundle,
+# TMPDIR, no self-update) goes in a marked ~/.bashrc block, not a wrapper.
+ensure_env_block() {
+  export TERMUX_VERSION="${TERMUX_VERSION:-reconinstall}"
+  export SSL_CERT_FILE="${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}"
+  export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
+  export DISABLE_AUTOUPDATER=1
+  local rc="$HOME/.bashrc"
+  [ "$DRY_RUN" = 1 ] && return 0
+  touch "$rc" 2>/dev/null || return 0
+  grep -q "reconinstall-env" "$rc" 2>/dev/null && return 0
+  {
+    echo "# >>> reconinstall-env >>>"
+    echo "export TERMUX_VERSION=\"\${TERMUX_VERSION:-reconinstall}\""
+    echo "export SSL_CERT_FILE=\"\${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}\""
+    echo "export TMPDIR=\"\${TMPDIR:-$PREFIX/tmp}\""
+    echo "export DISABLE_AUTOUPDATER=1"
+    echo "# <<< reconinstall-env <<<"
+  } >> "$rc"
+  info "env block added to ~/.bashrc (new shells pick it up; run: source ~/.bashrc)"
+}
+
+glibc_ld() {
+  case "$CPU" in
+    arm64) echo "$PREFIX/glibc/lib/ld-linux-aarch64.so.1" ;;
+    x64)   echo "$PREFIX/glibc/lib/ld-linux-x86-64.so.2" ;;
+  esac
+}
+
+# Termux glibc reads $PREFIX/glibc/etc/resolv.conf; ship none by default.
+ensure_glibc_etc() {
+  local d="$PREFIX/glibc/etc"
+  [ -d "$PREFIX/glibc" ] || return 0
+  run mkdir -p "$d"
+  [ "$DRY_RUN" = 1 ] && return 0
+  [ -f "$d/resolv.conf" ] || printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$d/resolv.conf" 2>/dev/null || true
+  [ -f "$d/nsswitch.conf" ] || printf 'hosts: files dns\n' > "$d/nsswitch.conf" 2>/dev/null || true
+  [ -f "$d/hosts" ] || printf '127.0.0.1 localhost\n::1 localhost\n' > "$d/hosts" 2>/dev/null || true
+}
+
+patch_codex_dns() { # patch_codex_dns <binary>
+  local bin="$1"
+  grep -a -q '/etc/resolv.conf' "$bin" 2>/dev/null || return 0
+  # Equal-length byte patch: /etc/resolv.conf -> /sdcard/dns.conf (16 chars)
+  if have perl; then
+    perl -0777 -pi -e 's{/etc/resolv\.conf}{/sdcard/dns.conf}g' "$bin" 2>/dev/null || true
+  else
+    sed -i 's|/etc/resolv\.conf|/sdcard/dns.conf|g' "$bin" 2>/dev/null || true
+  fi
+  if grep -a -q '/sdcard/dns.conf' "$bin" 2>/dev/null; then
+    ok "DNS path patched to /sdcard/dns.conf"
+    if [ -w /sdcard ] || [ -w /sdcard/dns.conf ]; then
+      printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /sdcard/dns.conf 2>/dev/null || true
+    else
+      warn "/sdcard not writable — run termux-setup-storage once so codex DNS works"
+    fi
+  fi
+  # Bundled rg is a Linux binary; swap in Termux's native ripgrep.
+  local rgdir; rgdir="$(dirname "$bin")/../codex-path"
+  if [ -d "$rgdir" ] && have rg; then
+    [ -f "$rgdir/rg.recon-orig" ] || mv "$rgdir/rg" "$rgdir/rg.recon-orig" 2>/dev/null || true
+    cp "$(command -v rg)" "$rgdir/rg" 2>/dev/null && chmod +x "$rgdir/rg" 2>/dev/null || true
+  fi
+}
+
+write_wrapper() { # name kept: installs the native launcher for $T_NAME
+  local dest="$RECON_BIN_DIR/$T_BIN" bin entry ld
   ensure_dirs
+  ensure_env_block
   case "$T_KIND" in
     glibc)
       bin="$(native_binary "$T_NAME")"
       [ -n "$bin" ] || bin="$RECON_NM/$T_PKG/$T_BIN"
+      ensure_glibc_etc
+      if [ "$DRY_RUN" = 0 ] && [ -f "$bin" ]; then
+        ld="$(glibc_ld)"
+        if [ -f "$ld" ]; then
+          have patchelf || pkg_install patchelf || true
+          if have patchelf; then
+            [ -f "$bin.recon-orig" ] || cp "$bin" "$bin.recon-orig" 2>/dev/null || true
+            if patchelf --set-interpreter "$ld" --set-rpath "$PREFIX/glibc/lib" "$bin" 2>/dev/null; then
+              ok "patchelf: interpreter -> Termux glibc (native exec, no grun)"
+            else
+              warn "patchelf failed — will fall back to grun wrapper if verify fails"
+            fi
+          fi
+        fi
+      fi
       ;;
     musl)
       bin="$(native_binary "$T_NAME")"
       [ -n "$bin" ] || bin="$RECON_NM/$T_PKG/$T_BIN"
-      ensure_resolv
+      [ "$DRY_RUN" = 0 ] && [ -f "$bin" ] && patch_codex_dns "$bin"
       ;;
     js)
       entry="$(js_entry)"
       [ -n "$entry" ] || entry="$RECON_NM/$T_PKG/$T_BIN"
+      bin="$entry"
+      if [ "$DRY_RUN" = 0 ] && [ -f "$entry" ]; then
+        # Rewrite dead #!/usr/bin/env shebang to Termux node, in place.
+        if head -1 "$entry" | grep -q '^#!'; then
+          sed -i "1s|^#!.*|#!$PREFIX/bin/node|" "$entry" 2>/dev/null || true
+        else
+          sed -i "1i #!$PREFIX/bin/node" "$entry" 2>/dev/null || true
+        fi
+        chmod +x "$entry" 2>/dev/null || true
+      fi
       ;;
   esac
-  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] write wrapper $dest ($T_KIND)"; return 0; fi
-  rm -f "$dest" # break npm's symlink first; never write through it
+  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] native launcher $dest -> $bin"; return 0; fi
+  rm -f "$dest" # never write through npm's symlink
+  ln -s "$bin" "$dest"
+  ok "native launcher: $dest -> $bin"
+}
+
+# Fallback only if native exec fails verification (glibc kind): grun wrapper.
+write_grun_fallback() {
+  local dest="$RECON_BIN_DIR/$T_BIN" bin
+  bin="$(native_binary "$T_NAME")"
+  [ -f "$bin.recon-orig" ] && cp "$bin.recon-orig" "$bin" 2>/dev/null || true
+  rm -f "$dest"
   {
     echo "#!$PREFIX/bin/bash"
-    echo "# reconinstall-wrapper: $T_NAME v1 — regenerate with: recon fix $T_NAME"
-    echo "export TMPDIR=\"\${TMPDIR:-$PREFIX/tmp}\""
-    case "$T_KIND" in
-      glibc)
-        # Auto-update would replace this with a directly-exec'd glibc
-        # binary that cannot start on Bionic. Update via: recon update
-        [ "$T_NAME" = claude ] && echo "export DISABLE_AUTOUPDATER=1"
-        echo "exec grun \"$bin\" \"\$@\""
-        ;;
-      musl)
-        cat <<WRAP
-export SSL_CERT_FILE="\${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}"
-args=()
-for pair in \\
-  "$PREFIX/etc/resolv.conf:/etc/resolv.conf" \\
-  "$RECON_HOME/etc/resolv.conf:/etc/resolv.conf" \\
-  "$PREFIX/etc/hosts:/etc/hosts" \\
-  "$PREFIX/etc/tls/cert.pem:/etc/ssl/certs/ca-certificates.crt" \\
-  "$PREFIX/tmp:/tmp"; do
-  src="\${pair%%:*}"; dst="\${pair##*:}"
-  [ -e "\$src" ] && args+=(-b "\$src:\$dst")
-done
-exec proot "\${args[@]}" "$bin" "\$@"
-WRAP
-        ;;
-      js)
-        # Exec the bundle with Node directly: its #!/usr/bin/env shebang
-        # points at a path that does not exist on Android.
-        echo "exec node \"$entry\" \"\$@\""
-        ;;
-    esac
+    echo "# reconinstall-wrapper: $T_NAME grun-fallback — regenerate with: recon fix $T_NAME"
+    echo "export TMPDIR=\"\${TMPDIR:-$PREFIX/tmp}\" DISABLE_AUTOUPDATER=1"
+    echo "exec grun \"$bin\" \"\$@\""
   } > "$dest"
   chmod +x "$dest"
-  ok "wrapper: $dest"
+  warn "native exec failed; fell back to grun wrapper for $T_NAME"
 }
 
 verify_tool() { # verify_tool -> 0 if --version runs
@@ -486,6 +563,10 @@ install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
     ok "$T_NAME $(pkg_version "$T_PKG") installed and verified. Run: $T_BIN"
     return 0
   fi
+  if [ "$T_KIND" = glibc ]; then
+    write_grun_fallback
+    if verify_tool; then record_state; ok "$T_NAME $(pkg_version "$T_PKG") installed (grun fallback)"; return 0; fi
+  fi
   # Verification failed: roll back to the previous working version.
   if [ -n "$prev" ] && [ "$prev" != "$(pkg_version "$T_PKG")" ]; then
     warn "rolling back $T_NAME to $prev"
@@ -503,8 +584,8 @@ uninstall_tool() {
   local dest="$RECON_BIN_DIR/$T_BIN"
   info "npm uninstall -g $T_PKG"
   run npm uninstall -g --loglevel=error "$T_PKG" || warn "npm uninstall reported an error"
-  if [ -f "$dest" ] && grep -q "reconinstall-wrapper: $T_NAME" "$dest" 2>/dev/null; then
-    run rm -f "$dest"; ok "removed wrapper $dest"
+  if [ -L "$dest" ] || { [ -f "$dest" ] && grep -q "reconinstall-wrapper: $T_NAME" "$dest" 2>/dev/null; }; then
+    run rm -f "$dest"; ok "removed launcher $dest"
   fi
   run rm -f "$RECON_HOME/state/$T_NAME"
   ok "$T_NAME uninstalled (your config in ~/, e.g. ~/.claude, was left untouched)"
@@ -532,7 +613,7 @@ doctor() {
   have git  && ok "git present"              || warn "git missing (CLIs use it for repo context)"
   have rg   && ok "ripgrep present"          || warn "ripgrep missing (CLIs fall back to slow search)"
   have grun && ok "grun present (glibc bridge)" || warn "grun missing — needed for claude; recon install claude adds it"
-  have proot && ok "proot present (/etc binds)" || warn "proot missing — needed for codex; recon install codex adds it"
+  ok "no proot needed (native launchers)"
   [ -e "$PREFIX/etc/termux/chosen_mirrors" ] && ok "Termux mirror selected" \
     || warn "no Termux mirror selected — first pkg run tests all mirrors (recon preselects the default)"
   [ -f "$PREFIX/etc/tls/cert.pem" ] && ok "CA certificates present" || warn "CA bundle missing (TLS failures likely)"
@@ -552,8 +633,8 @@ doctor() {
     load_tool "$t"
     ver="$(pkg_version "$T_PKG")"; dest="$RECON_BIN_DIR/$T_BIN"
     if [ -z "$ver" ]; then state="not installed"
-    elif [ -f "$dest" ] && grep -q "reconinstall-wrapper" "$dest" 2>/dev/null; then state="$ver, wrapper ok"
-    else state="$ver, WRAPPER MISSING — run: recon fix $t"; fi
+    elif [ -L "$dest" ] || grep -q "reconinstall-wrapper" "$dest" 2>/dev/null; then state="$ver, launcher ok"
+    else state="$ver, LAUNCHER MISSING — run: recon fix $t"; fi
     printf '    %-8s %s\n' "$t" "$state"
   done
   [ "$fail" = 0 ] && ok "environment ready" || err "environment has blocking problems (see above)"
@@ -580,9 +661,9 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
   recon install <tool...>      install (claude codex gemini qwen all)
   recon install npm:@scope/x   install any future npm CLI the same way
   recon update <tool...>       update to latest official release
-  recon fix <tool...>          rewrite wrapper + verify (after pkg upgrade)
+  recon fix <tool...>          rewrite native launcher + verify (after pkg upgrade)
   recon verify <tool...>       run --version on installed tools
-  recon uninstall <tool...>    remove package + wrapper (config kept)
+  recon uninstall <tool...>    remove package + launcher (config kept)
 
 Flags: --dry-run  --no-pkg-update  --offline (doctor)  --force
 Pin a version: recon install claude@2.1.353

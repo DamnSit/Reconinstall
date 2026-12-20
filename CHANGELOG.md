@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0 — 2026-12-20
+
+- Native-first redesign from device feedback ("kok wrapper sih, kan
+  kubilang package native; ini juga kok masuk proot"): no proot, no
+  wrapper scripts. Launchers are symlinks to the real binary/entry.
+  Claude is patchelfed to Termux's glibc interpreter (grun only as
+  automatic fallback), Codex's static musl binary runs directly with
+  its /etc/resolv.conf literal byte-patched to /sdcard/dns.conf and
+  bundled rg swapped for Termux ripgrep, JS entries get their shebang
+  rewritten to Termux node. Expected env (TERMUX_VERSION — fixes
+  Gemini's clipboardy false "install Termux" error — SSL_CERT_FILE,
+  TMPDIR, DISABLE_AUTOUPDATER) goes in a marked ~/.bashrc block.
+  Qwen 0.30.8 verified on device in this round; Codex under proot had
+  hung (signal 15 on verify timeout).
+
 ## 0.1.4 — 2026-12-20
 
 - Device-report fix: environment readiness was cached after the first

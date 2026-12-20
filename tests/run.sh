@@ -26,7 +26,8 @@ mkdir -p "$PREFIX/bin" "$PREFIX/lib/node_modules" "$PREFIX/etc/tls" "$HOME"
 touch "$PREFIX/etc/tls/cert.pem"
 mkdir -p "$PREFIX/etc/termux/mirrors"
 echo 'MAIN="https://packages-cf.termux.dev/apt/termux-main"' > "$PREFIX/etc/termux/mirrors/default"
-ln -sf "$(command -v bash)" "$PREFIX/bin/bash"  # wrapper shebang target
+ln -sf "$(command -v bash)" "$PREFIX/bin/bash"  # shebang target
+ln -sf "$(command -v node)" "$PREFIX/bin/node"  # shebang target
 STUB="$FAKE/stubs"; mkdir -p "$STUB"
 export PATH="$STUB:$PATH"
 
@@ -71,7 +72,7 @@ case "$1" in
         for triple in aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
           cpu=arm64; [ "$triple" = x86_64-unknown-linux-musl ] && cpu=x64
           d="$NM/@openai/codex-linux-$cpu/vendor/$triple/bin"; mkdir -p "$d"
-          printf '#!/usr/bin/env bash\necho "codex-cli 0.0.0"\n' > "$d/codex"; chmod +x "$d/codex"
+          printf '#!/usr/bin/env bash\n# /etc/resolv.conf\necho "codex-cli 0.0.0"\n' > "$d/codex"; chmod +x "$d/codex"
           mkpkg "@openai/codex-linux-$cpu" "$ver" '{}'
         done ;;
       @google/gemini-cli)
@@ -88,6 +89,9 @@ case "$1" in
 esac
 EOS
 chmod +x "$STUB/pkg" "$STUB/npm"
+mkdir -p "$PREFIX/glibc/lib" "$PREFIX/glibc/etc"
+touch "$PREFIX/glibc/lib/ld-linux-aarch64.so.1" "$PREFIX/glibc/lib/ld-linux-x86-64.so.2"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$STUB/patchelf"; chmod +x "$STUB/patchelf"
 # grun/proot stubs also on PATH once "installed" into $PREFIX/bin
 export PATH="$PREFIX/bin:$PATH"
 # rg/git/curl may exist on host; node must exist for js wrappers.
@@ -110,9 +114,9 @@ t "doctor lists tools"    contains "$OUT" "not installed"
 # --- install claude (glibc path) -------------------------------------------
 OUT="$(bash "$RECON" install claude 2>&1)"; RC=$?
 t "install claude rc=0" test "$RC" = 0
-t "claude wrapper marker" grep -q "reconinstall-wrapper: claude" "$PREFIX/bin/claude"
-t "claude wrapper uses grun" grep -q "exec grun" "$PREFIX/bin/claude"
-t "claude wrapper disables autoupdater" grep -q "DISABLE_AUTOUPDATER=1" "$PREFIX/bin/claude"
+t "claude native symlink launcher" test -L "$PREFIX/bin/claude"
+t "env block disables autoupdater" grep -q "DISABLE_AUTOUPDATER=1" "$HOME/.bashrc"
+t "env block sets TERMUX_VERSION" grep -q "TERMUX_VERSION" "$HOME/.bashrc"
 t "claude placeholder NOT overwritten through symlink" \
   grep -qx "placeholder" "$PREFIX/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
 t "claude --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/claude"
@@ -122,23 +126,24 @@ t "default mirror preselected" test -L "$PREFIX/etc/termux/chosen_mirrors"
 # --- install codex (musl path) ---------------------------------------------
 OUT="$(bash "$RECON" install codex 2>&1)"; RC=$?
 t "install codex rc=0" test "$RC" = 0
-t "codex wrapper uses proot" grep -q "exec proot" "$PREFIX/bin/codex"
-t "codex wrapper binds resolv.conf" grep -q "/etc/resolv.conf" "$PREFIX/bin/codex"
-t "fallback resolv.conf generated" test -f "$RECON_HOME/etc/resolv.conf"
+t "codex native symlink launcher" test -L "$PREFIX/bin/codex"
+t "codex launcher is not proot" bash -c '! grep -q proot "$1" 2>/dev/null' _ "$PREFIX/bin/codex"
 t "codex --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/codex"
+t "codex dns path patched" bash -c 'grep -aq "/sdcard/dns.conf" "$1"/lib/node_modules/@openai/codex-linux-*/vendor/*/bin/codex' _ "$PREFIX"
 
 # --- install gemini + qwen (js path) ---------------------------------------
 OUT="$(bash "$RECON" install gemini qwen 2>&1)"; RC=$?
 t "install gemini+qwen rc=0" test "$RC" = 0
-t "gemini wrapper execs node bundle" grep -q "exec node .*bundle/gemini.js" "$PREFIX/bin/gemini"
-t "qwen wrapper execs node entry" grep -q "exec node .*cli-entry.js" "$PREFIX/bin/qwen"
+t "gemini native symlink launcher" test -L "$PREFIX/bin/gemini"
+t "gemini shebang fixed to termux node" grep -q "^#!$PREFIX/bin/node" "$PREFIX/lib/node_modules/@google/gemini-cli/bundle/gemini.js"
+t "qwen native symlink launcher" test -L "$PREFIX/bin/qwen"
 t "gemini --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/gemini"
 t "qwen --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/qwen"
 
 # --- generic future CLI ------------------------------------------------------
 OUT="$(bash "$RECON" install npm:@acme/future-cli 2>&1)"; RC=$?
 t "generic npm install rc=0" test "$RC" = 0
-t "generic wrapper exists" test -x "$PREFIX/bin/future-cli"
+t "generic launcher exists" test -x "$PREFIX/bin/future-cli"
 
 # --- fix / verify / uninstall ----------------------------------------------
 OUT="$(bash "$RECON" verify all 2>&1)"; RC=$?
@@ -146,16 +151,16 @@ t "verify all rc=0" test "$RC" = 0
 rm -f "$PREFIX/bin/claude"
 OUT="$(bash "$RECON" fix claude 2>&1)"; RC=$?
 t "fix claude rc=0" test "$RC" = 0
-t "fix rewrote wrapper" grep -q "reconinstall-wrapper: claude" "$PREFIX/bin/claude"
+t "fix rewrote launcher" test -L "$PREFIX/bin/claude"
 OUT="$(bash "$RECON" uninstall gemini 2>&1)"; RC=$?
 t "uninstall gemini rc=0" test "$RC" = 0
-t "uninstall removed wrapper" test ! -e "$PREFIX/bin/gemini"
+t "uninstall removed launcher" test ! -e "$PREFIX/bin/gemini"
 
 # --- regression: kind deps after first tool in same run -------------------
 rm -f "$PREFIX/bin/proot"
 OUT="$(bash "$RECON" install claude codex 2>&1)"; RC=$?
 t "install claude+codex same run rc=0" test "$RC" = 0
-t "proot installed for codex after claude" test -x "$PREFIX/bin/proot"
+t "codex runs without proot" test ! -e "$PREFIX/bin/proot"
 
 # --- dry run touches nothing -------------------------------------------------
 OUT="$(bash "$RECON" install claude --dry-run 2>&1)"

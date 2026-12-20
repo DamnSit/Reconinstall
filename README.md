@@ -10,8 +10,7 @@ where musl binaries never look, and `#!/usr/bin/env` points at a path that
 does not exist.
 
 Reconinstall fixes the *environment*, then installs the **official,
-unmodified package**, forces the correct platform binary in, puts a small
-wrapper in front of it, and verifies `--version` actually runs before it
+unmodified package**, forces the correct platform binary in, links it natively into `$PREFIX/bin`, and verifies `--version` actually runs before it
 calls anything installed. If verification fails after an update, it rolls
 back to the previous working version.
 
@@ -57,9 +56,9 @@ Flags: `--dry-run`, `--no-pkg-update`, `--offline` (doctor), `--force`.
 
 | Tool | Official package | Kind | The Termux problem | The bridge |
 |---|---|---|---|---|
-| `claude` | `@anthropic-ai/claude-code` | glibc | npm skips `claude-code-linux-arm64` (os mismatch), binary needs glibc, postinstall doesn't know `android`, auto-updater would replace it with a binary that can't exec | `--os=linux` install (tarball fallback), `grun` wrapper, `DISABLE_AUTOUPDATER=1` — update via `recon update claude` |
-| `codex` | `@openai/codex` | musl | npm skips the `codex-linux-arm64` alias package; musl resolver/TLS look in `/etc`, which doesn't exist | `--os=linux` install (tarball fallback), `proot` wrapper binding `resolv.conf`, `hosts`, CA bundle, `/tmp` |
-| `gemini` | `@google/gemini-cli` | js | `#!/usr/bin/env node` shebang is a dead path; native optional deps (node-pty, keytar) are glibc `.node` files that can't load under Bionic | install *without* `--os` override so native optionals are skipped, wrapper execs the bundle with Node directly |
+| `claude` | `@anthropic-ai/claude-code` | glibc | npm skips `claude-code-linux-arm64` (os mismatch), binary needs glibc, postinstall doesn't know `android`, auto-updater would replace it with a binary that can't exec | `--os=linux` install (tarball fallback), patchelf to Termux glibc, `DISABLE_AUTOUPDATER=1` — update via `recon update claude` |
+| `codex` | `@openai/codex` | musl | npm skips the `codex-linux-arm64` alias package; musl resolver/TLS look in `/etc`, which doesn't exist | `--os=linux` install (tarball fallback), native exec, DNS path byte-patched to `/sdcard/dns.conf` |
+| `gemini` | `@google/gemini-cli` | js | `#!/usr/bin/env node` shebang is a dead path; native optional deps (node-pty, keytar) are glibc `.node` files that can't load under Bionic | install *without* `--os` override so native optionals are skipped, shebang rewritten to Termux node, symlinked natively |
 | `qwen` | `@qwen-code/qwen-code` | js | same as Gemini, plus Node ≥ 22 requirement | same as Gemini, Node version enforced before install |
 
 Full failure catalogue: [docs/PROBLEMS.md](docs/PROBLEMS.md).
