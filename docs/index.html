@@ -98,12 +98,9 @@ footer{margin-top:60px;border-top:1px solid var(--line2);padding-top:22px;color:
   </div>
   <div class="hud" id="hud-title">
     <h1>Throw them<br>through <span class="m">recon.</span></h1>
-    <p>10 official AI CLIs, all broken on Termux in their own way. <b>Grab a crate, throw it through the
-    scanner gate.</b> It comes out the other side native: real binary, symlink launcher, no proot, no wrapper.</p>
   </div>
-  <div id="ticker" aria-live="polite"><span class="dim">$ recon yard ready · crates inbound</span></div>
+  <div id="ticker" aria-live="polite"></div>
   <div class="hud" id="hud-bottom">
-    <span class="hint"><b>drag</b> grab · <b>flick</b> throw · gate = patchelf + verify</span>
     <span class="controls">
       <button class="btn" id="poison" type="button" role="switch" aria-checked="false">LD_PRELOAD poison</button>
       <button class="btn" id="rain-btn" type="button">drop again</button>
@@ -118,27 +115,9 @@ footer{margin-top:60px;border-top:1px solid var(--line2);padding-top:22px;color:
     <button class="copy" id="copy-btn" type="button">COPY</button>
   </div>
 
-  <section>
-    <div class="sec-head"><h2><span class="m">▸</span> FAILURE CATALOGUE</h2><p>13 ways official installs die on Termux · field-verified</p></div>
-    <div class="rows" id="problem-rows"></div>
-  </section>
-
-  <section>
-    <div class="sec-head"><h2><span class="m">▸</span> HONEST LIMITS</h2><p>what recon does not pretend</p></div>
-    <div class="honest">
-      <div><h3><span class="m">01</span> INSTALL IS NOT ACCOUNT</h3>
-        <p>Recon makes the official CLI install and run. Login, subscription and API keys stay with each
-        vendor. Gemini consumer tiers were retired by Google; that is an account fact, not an install failure.</p></div>
-      <div><h3><span class="m">02</span> ONLY THE BROKEN ONES</h3>
-        <p>If a CLI installs fine directly it stays out of the registry. Goose and Kimi Code install clean
-        today, so recon does not touch them. Muse Code died on openat2 seccomp with no drop-in fix,
-        so it was removed rather than shipped broken.</p></div>
-    </div>
-  </section>
-
   <footer>
-    <span>RECONINSTALL · MIT · DamnSit · device-verified on an unrooted Infinix GT 30 Pro</span>
-    <span><a href="https://github.com/DamnSit/Reconinstall/blob/main/docs/PROBLEMS.md">PROBLEMS.md</a> ·
+    <span>RECONINSTALL · MIT</span>
+    <span><a href="https://github.com/DamnSit/Reconinstall/blob/main/docs/PROBLEMS.md">13 failures</a> ·
     <a href="https://github.com/DamnSit/Reconinstall">github</a></span>
   </footer>
 </main>
@@ -158,28 +137,8 @@ const TOOLS=[
  {name:"amp",kind:"glibc",ver:"0.0.1797811246",fix:"patchelf -> Termux glibc"},
  {name:"droid",kind:"glibc",ver:"1.38.0",fix:"tarball fallback + patchelf"},
 ];
-const PROBLEMS=[
- ["npm skips the native binary","platform: android","Termux Node reports android, so npm silently skips os:[linux] platform optionalDependencies. The CLI installs, the binary never arrives. Recon forces --os=linux and falls back to the official platform tarball."],
- ["glibc cannot exec on Bionic","PT_INTERP not found","The file exists, its interpreter does not. Patchelf rewrites interpreter and rpath to Termux glibc; the launcher stays a symlink to the real binary."],
- ["Postinstall does not know android","placeholder binary","Installers keyed by platform-arch have no android-arm64 entry and never copy the real binary over the placeholder."],
- ["musl DNS and TLS paths","/etc/resolv.conf","Android has no /etc/resolv.conf and no CA bundle at Linux paths. Static binaries get an equal-length byte patch to /sdcard/dns.conf; env points SSL_CERT_FILE at Termux certs."],
- ["Dead shebang","#!/usr/bin/env node","Android has no /usr. JS bundles get their shebang rewritten in place to Termux node."],
- ["Native optionals poison JS","glibc .node under Bionic","Forcing --os=linux on a JS bundle drags in glibc native modules that cannot dlopen. JS tools install plain, on purpose."],
- ["Writing through the bin symlink","self-corruption","Writing a launcher through npm's bin symlink overwrites the package entry point. Recon removes the symlink first, then links to the real binary."],
- ["Auto-updaters break themselves","self-replace, dead binary","Updaters download a desktop build and replace the working one. Recon disables autoupdate where the vendor allows and updates through recon instead."],
- ["Old Node, missing base tools","environment first","Doctor checks Termux build, arch, Node, mirrors and base packages before any install, and heals what is missing."],
- ["No /tmp","Android has none","TMPDIR points at $PREFIX/tmp everywhere, including the codex daemon workaround: a loopback WebSocket app-server instead of the /tmp unix socket."],
- ["Half-failed installs","npm is not transactional","Retries with cache verification, --version proof after every install, automatic rollback to the previous working version on update failure."],
- ["Bionic LD_PRELOAD kills glibc","libc.so: invalid ELF header","Termux exports LD_PRELOAD=libtermux-exec-ld-preload.so. The glibc loader tries to load that Bionic library into every native glibc process and dies. A marked shell function per glibc CLI drops LD_PRELOAD for that exec only. Try it in the yard: poison on, throw a glibc crate."],
- ["Seccomp SIGSYS","faccessat2 · openat2","Android seccomp kills newer syscalls instead of returning ENOSYS. Crush's faccessat2 byte-patches to faccessat, same signature. Muse Code's openat2 has no drop-in equivalent, so it left the registry."],
-];
 const $=id=>document.getElementById(id);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-PROBLEMS.forEach((p,i)=>{
-  const d=document.createElement("details");
-  d.innerHTML=`<summary><span class="no">${String(i+1).padStart(2,"0")}</span><span class="t">${p[0]}</span><span class="s">${p[1]}</span></summary><div class="body">${p[2]}</div>`;
-  $("problem-rows").appendChild(d);
-});
 
 /* ---------- sound + haptics ---------- */
 let AC=null;
@@ -224,7 +183,6 @@ function drop(){
     vx:(Math.random()-.5)*2,vy:0,rot:(Math.random()-.5)*.6,vr:(Math.random()-.5)*.04,
     native:done.has(t.name),cool:0,prevX:0
   }));
-  say(`<span class="dim">$ recon yard · 10 crates inbound · throw them through the gate</span>`);
 }
 function gateX(){return W<760?W*.8:W*.62}
 function burst(x,y,color,n=26){
@@ -236,14 +194,13 @@ function process(c){
   if(poison&&t.kind==="glibc"){
     c.vx=-Math.abs(c.vx)*.9-3;c.vy=-4;c.vr=(Math.random()-.5)*.3;c.cool=50;gateFlash=-1;shake=8;
     burst(gateX(),c.y,"#ff7878",30);blip(130,.16,"sawtooth",.05);buzz([40,40,90]);
-    say(`<span class="bad">✗ ${t.name}: libc.so: invalid ELF header</span><br><span class="warn">⚠ LD_PRELOAD poison. recon drops it per-exec. turn it off.</span>`);
+    say(`<span class="bad">✗ ${t.name}: invalid ELF header</span>`);
     return;
   }
   if(!c.native){
     c.native=true;done.add(t.name);$("count").textContent=`${done.size}/10`;
     burst(gateX(),c.y,"#53e5be",34);blip(880,.09,"sine",.045);setTimeout(()=>blip(1320,.1,"sine",.04),70);buzz(30);
-    say(`<span class="ok">✓ ${t.name} ${t.ver} native</span> <span class="dim">· ${t.fix} · symlink launcher</span>`+
-        (done.size===10?`<br><span class="ok">✓ 10/10 native. yard cleared, prick.</span>`:""));
+    say(`<span class="ok">✓ ${t.name} native</span>`);
   }else{burst(gateX(),c.y,"#75b5ff",12);blip(990,.06,"sine",.03)}
   gateFlash=1;c.cool=40;
 }
@@ -305,8 +262,6 @@ function draw(now){
   ctx.beginPath();ctx.moveTo(gx,gateTop());ctx.lineTo(gx,floorY());ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle=`rgba(${col},.95)`;ctx.font="700 12px ui-monospace,monospace";ctx.textAlign="center";
   ctx.fillText(poison?"⚠ LD_PRELOAD":"RECON GATE",gx,gateTop()-12);
-  ctx.font="11px ui-monospace,monospace";ctx.fillStyle="rgba(133,149,169,.9)";
-  ctx.fillText("patchelf · verify · symlink",gx,gateTop()+16);
   /* crates */
   for(const c of crates){
     ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.rot);
@@ -373,8 +328,7 @@ cv.addEventListener("pointercancel",release);
 $("poison").addEventListener("click",()=>{
   poison=!poison;$("poison").setAttribute("aria-checked",String(poison));
   blip(poison?200:880,.08,"sawtooth",.03);buzz(poison?[30,30,60]:20);
-  say(poison?`<span class="warn">⚠ LD_PRELOAD=termux-exec exported. glibc crates will die at the gate.</span>`
-            :`<span class="ok">✓ poison dropped. glibc execs clean.</span>`);
+  say(poison?`<span class="warn">⚠ poison on</span>`:`<span class="ok">✓ poison off</span>`);
 });
 $("rain-btn").addEventListener("click",()=>{drop();blip(440,.06)});
 $("all-btn").addEventListener("click",()=>{
