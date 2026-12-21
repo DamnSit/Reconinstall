@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.7.3"
+RECON_VERSION="0.7.4"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -497,14 +497,19 @@ write_wrapper() { # name kept: installs the native launcher for $T_NAME
       ensure_glibc_etc
       if [ "$DRY_RUN" = 0 ] && [ -f "$bin" ]; then
         ld="$(glibc_ld)"
-        if [ -f "$ld" ]; then
+        if [ ! -f "$ld" ]; then
+          warn "Termux glibc loader missing ($ld) — native exec impossible, grun fallback will be used if verify fails"
+        else
           have patchelf || pkg_install patchelf || true
-          if have patchelf; then
+          if ! have patchelf; then
+            warn "patchelf missing and could not be installed — grun fallback will be used if verify fails"
+          else
             [ -f "$bin.recon-orig" ] || cp "$bin" "$bin.recon-orig" 2>/dev/null || true
-            if patchelf --set-interpreter "$ld" --set-rpath "$PREFIX/glibc/lib" "$bin" 2>/dev/null; then
+            local perr
+            if perr="$(patchelf --set-interpreter "$ld" --set-rpath "$PREFIX/glibc/lib" "$bin" 2>&1)"; then
               ok "patchelf: interpreter -> Termux glibc (native exec, no grun)"
             else
-              warn "patchelf failed — will fall back to grun wrapper if verify fails"
+              warn "patchelf failed: ${perr:-unknown error} — will fall back to grun wrapper if verify fails"
             fi
           fi
         fi
@@ -1288,6 +1293,11 @@ function toolState([name,,bin,pkg]) {
 }
 let states = TOOLS.map(toolState);
 let latest = {};
+const newer = (a, b) => { // is a strictly newer than b (x.y.z)?
+  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i]||0) !== (pb[i]||0)) return (pa[i]||0) > (pb[i]||0);
+  return false;
+};
 async function checkLatest() {
   await Promise.all(TOOLS.map(async ([name,, ,pkg]) => {
     try {
@@ -1342,7 +1352,7 @@ function frame() {
     const s = states[i], active = i === sel;
     const mc = s.mark==="✓" ? "mint" : s.mark==="⚠" ? "warn" : "bad";
     const left = `${active?"›":" "} ${String(i+1).padStart(2,"0")}  ${glyph} ${name}`;
-    const upd = latest[name] && s.ver !== "-" && latest[name] !== s.ver;
+    const upd = latest[name] && s.ver !== "-" && newer(latest[name], s.ver);
     const row = pad(left, compact?22:26) + pad(s.ver, 11) + tint(s.mark, mc, true) +
       (upd ? tint(` ↑ ${latest[name]}`, "warn", true) : "");
     return active ? style(pad(row, cols-4), "1;38;2;160;250;220;48;2;17;53;45") : tint(row);
@@ -1357,7 +1367,8 @@ function frame() {
       stamp, metric("cmd",bin), metric("pkg",pkg),
       metric("kind",`${kind} · ${bridge}`), metric("ver",s.ver),
       ...(latest[name] ? [metric("latest", latest[name] +
-        (s.ver !== "-" && latest[name] !== s.ver ? "  ↑ update available — enter" : "  up to date"))] : []),
+        (s.ver === "-" ? "  (not installed)"
+          : newer(latest[name], s.ver) ? "  ↑ update available — enter" : "  up to date"))] : []),
     ], cols));
   }
   const filled = Math.round(installed * 12 / TOOLS.length);
@@ -1417,7 +1428,7 @@ function action(args, doneMsg) {
   child.on("close", (code) => {
     logLines.push(code === 0 ? "✓ exit 0" : `✗ exit ${code}`);
     logDone = true;
-    states = TOOLS.map(toolState); refreshDaemon(); msg = doneMsg;
+    states = TOOLS.map(toolState); refreshDaemon(); msg = doneMsg; checkLatest();
     draw();
   });
   child.on("error", (e) => { logLines.push(String(e)); logDone = true; draw(); });
@@ -1438,7 +1449,7 @@ inp.on("data", (buf) => {
   else if (k === "f") return action(["fix",tool], `${tool} fixed`);
   else if (k === "a") return action(["install","all"], "install all done");
   else if (k === "d") return action(["doctor"], "");
-  else if (k === "r") { states = TOOLS.map(toolState); refreshDaemon(); msg = "refreshed"; }
+  else if (k === "r") { states = TOOLS.map(toolState); refreshDaemon(); msg = "refreshed"; checkLatest(); }
   else return;
   draw();
 });
@@ -1519,8 +1530,18 @@ main() {
             ensure_base "$T_KIND" "$T_NODE"
             if [ "$t" = antigravity ]; then install_antigravity latest
             else ensure_platform_binary; write_wrapper; fi
+            if ! verify_tool; then
+              if [ "$T_KIND" = glibc ]; then
+                warn "native launcher still does not run — restoring grun fallback so $T_BIN keeps working"
+                write_grun_fallback
+                verify_tool || rc=1
+              else
+                rc=1
+              fi
+            fi
+          else
+            verify_tool || rc=1
           fi
-          verify_tool || rc=1
         done
       done
       return "$rc"

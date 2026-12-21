@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.4 — 2026-12-21
+
+- `recon fix` on a glibc CLI whose native launcher still fails
+  verification now restores the grun fallback instead of leaving a
+  broken symlink behind. patchelf failures report their actual error,
+  and a missing glibc loader or patchelf is named instead of silent.
+- TUI latest-version badge only fires for a strictly newer upstream
+  (a pinned/newer install no longer reads as an update), the detail
+  panel says "(not installed)" instead of "up to date" for missing
+  CLIs, and [r] refresh / finished actions recheck upstream.
+
 ## 0.7.3 — 2026-12-21
 
 - TUI checks upstream versions on open (npm registry per package,

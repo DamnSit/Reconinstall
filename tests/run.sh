@@ -36,7 +36,7 @@ cat > "$STUB/pkg" <<'EOS'
 #!/usr/bin/env bash
 for a in "$@"; do
   case "$a" in
-    glibc-runner|grun) printf '#!/usr/bin/env bash\nexec "$@"\n' > "$PREFIX/bin/grun"; chmod +x "$PREFIX/bin/grun" ;;
+    glibc-runner|grun) printf '#!/usr/bin/env bash\nRECON_TEST_GRUN=1 exec "$@"\n' > "$PREFIX/bin/grun"; chmod +x "$PREFIX/bin/grun" ;;
     proot) printf '#!/usr/bin/env bash\nwhile [ "${1:-}" = -b ]; do shift 2; done\nexec "$@"\n' > "$PREFIX/bin/proot"; chmod +x "$PREFIX/bin/proot" ;;
   esac
 done
@@ -207,6 +207,16 @@ rm -f "$PREFIX/bin/claude"
 OUT="$(bash "$RECON" fix claude 2>&1)"; RC=$?
 t "fix claude rc=0" test "$RC" = 0
 t "fix rewrote launcher" test -L "$PREFIX/bin/claude"
+# fix on a glibc CLI whose native binary cannot run must restore the
+# grun fallback, never leave a broken symlink behind.
+for d in "$PREFIX/lib/node_modules/@anthropic-ai/claude-code-linux-arm64" \
+         "$PREFIX/lib/node_modules/@anthropic-ai/claude-code-linux-x64"; do
+  printf '#!/usr/bin/env bash\n[ -n "${RECON_TEST_GRUN:-}" ] && echo "2.1.0 (Claude Code)" || exit 1\n' > "$d/claude"; chmod +x "$d/claude"
+  rm -f "$d/claude.recon-orig"
+done
+OUT="$(bash "$RECON" fix claude 2>&1)"; RC=$?
+t "fix broken-native claude rc=0 via fallback" test "$RC" = 0
+t "fix restored grun wrapper" grep -q "reconinstall-wrapper" "$PREFIX/bin/claude"
 OUT="$(bash "$RECON" uninstall gemini 2>&1)"; RC=$?
 t "uninstall gemini rc=0" test "$RC" = 0
 t "uninstall removed launcher" test ! -e "$PREFIX/bin/gemini"
