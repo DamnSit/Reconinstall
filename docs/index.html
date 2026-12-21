@@ -3,351 +3,123 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RECON ▸ YARD: official AI CLIs, native in Termux</title>
-<meta name="description" content="Reconinstall fixes native Termux installation of 10 official AI CLIs. No proot, no wrappers, symlink to the real binary.">
+<title>Reconinstall</title>
+<meta name="description" content="Official AI CLIs, native in Termux.">
 <style>
 :root{
-  --bg:#05090f;--panel:#0a1018;--line:#2b3b4c;--line2:#1a2736;--text:#dce6f0;
-  --muted:#8595a9;--dim:#54687e;--mint:#53e5be;--blue:#75b5ff;--warn:#f6c368;--bad:#ff7878;
-  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --bg:#070b11;--ink:#e6edf5;--muted:#8b9bb0;--dim:#55677c;--line:#1c2938;
+  --mint:#53e5be;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:var(--mono);overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+  -webkit-font-smoothing:antialiased}
+a{color:inherit}
 button{cursor:pointer;font:inherit}
-:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
-a{color:var(--blue)}
-#yard-wrap{position:relative;height:100svh;min-height:560px;overflow:hidden;
-  background:radial-gradient(1100px 600px at 70% -10%,rgba(83,229,190,.08),transparent 60%),
-             radial-gradient(800px 600px at 0% 110%,rgba(117,181,255,.07),transparent 60%),var(--bg)}
-#yard{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
-#yard:active{cursor:grabbing}
-.hud{position:absolute;z-index:3;pointer-events:none}
-.hud .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#hud-top{top:0;left:0;right:0;padding:16px 18px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.brand{letter-spacing:.16em;font-size:13px}
-.brand b{color:var(--mint)}
-.count{font-size:13px;color:var(--muted);letter-spacing:.08em}
-.count b{color:var(--mint);font-size:18px}
-#hud-title{top:11%;left:18px;max-width:min(620px,88vw)}
-#hud-title h1{margin:0;font-size:clamp(34px,7.5vw,84px);line-height:.98;letter-spacing:-.02em;font-weight:900;
-  text-shadow:0 4px 40px rgba(0,0,0,.7)}
-#hud-title h1 .m{color:var(--mint)}
-#hud-title p{color:var(--muted);font-size:14px;line-height:1.65;max-width:52ch;margin:14px 0 0;
-  text-shadow:0 2px 18px rgba(0,0,0,.9)}
-#hud-title p b{color:var(--text)}
-#hud-bottom{left:0;right:0;bottom:0;padding:16px 18px;display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap}
-.hint{color:var(--dim);font-size:12.5px;letter-spacing:.04em}
-.hint b{color:var(--muted)}
-.controls{display:flex;gap:10px;flex-wrap:wrap;pointer-events:auto}
-.btn{background:rgba(10,16,24,.82);color:var(--text);border:1px solid var(--line);border-radius:10px;
-  padding:12px 18px;font-weight:800;letter-spacing:.05em;min-height:48px;backdrop-filter:blur(6px)}
-.btn:hover{border-color:var(--mint)}
-.btn.mint{background:var(--mint);color:#04231a;border-color:var(--mint)}
-.btn[aria-checked="true"]{color:var(--warn);border-color:rgba(246,195,104,.6)}
-#ticker{position:absolute;z-index:3;left:18px;bottom:84px;max-width:min(560px,86vw);pointer-events:none;
-  font-size:13px;line-height:1.7;text-shadow:0 2px 14px rgba(0,0,0,.95)}
-#ticker .ok{color:var(--mint)}#ticker .bad{color:var(--bad)}#ticker .warn{color:var(--warn)}#ticker .dim{color:var(--dim)}
-main{position:relative;z-index:2;max-width:1120px;margin:0 auto;padding:8px 18px 60px}
-.install{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px}
-.cmd{flex:1 1 460px;background:var(--panel);border:1px solid var(--line);border-radius:10px;
-  padding:15px 16px;font-size:13px;overflow-x:auto;white-space:nowrap}
-.cmd .p{color:var(--mint)}.cmd .c{color:var(--dim)}
-.copy{background:transparent;color:var(--mint);border:1px solid rgba(83,229,190,.5);border-radius:10px;
-  padding:14px 22px;font-weight:800;min-height:48px}
-section{margin-top:54px}
-.sec-head{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
-.sec-head h2{margin:0;font-size:clamp(20px,3.4vw,28px)}
-.sec-head h2 .m{color:var(--mint)}
-.sec-head p{margin:0;color:var(--dim);font-size:12.5px}
-.rows{border-top:1px solid var(--line2);margin-top:16px}
-details{border-bottom:1px solid var(--line2)}
-summary{cursor:pointer;padding:15px 6px;display:flex;gap:16px;align-items:baseline;list-style:none;min-height:48px}
-summary::-webkit-details-marker{display:none}
-summary .no{color:var(--mint);font-size:12.5px;flex:none;width:32px}
-summary .t{font-weight:700;font-size:15px}
-summary .s{color:var(--dim);font-size:12.5px;margin-left:auto;text-align:right}
-details .body{padding:0 6px 18px 48px;color:var(--muted);line-height:1.7;font-size:14px;max-width:88ch}
-details .body code{color:var(--text)}
-.honest{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
-.honest div{border:1px solid var(--line2);border-radius:12px;padding:20px;background:rgba(10,16,24,.72)}
-.honest h3{margin:0 0 8px;font-size:14px;letter-spacing:.06em}
-.honest h3 .m{color:var(--mint)}
-.honest p{margin:0;color:var(--muted);line-height:1.65;font-size:13.5px}
-footer{margin-top:60px;border-top:1px solid var(--line2);padding-top:22px;color:var(--dim);font-size:12.5px;
-  display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
-@media (max-width:760px){
-  #hud-title{top:7%}
-  #hud-title h1{font-size:42px}
-  #hud-title p{font-size:13px;max-width:34ch}
-  #ticker{bottom:158px;background:rgba(5,9,15,.72);padding:6px 10px;border-radius:8px}
-  .hint{display:none}
-  .honest{grid-template-columns:1fr}
-  summary .s{display:none}
-  details .body{padding-left:6px}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.wrap{max-width:880px;margin:0 auto;padding:0 24px}
+header{display:flex;justify-content:space-between;align-items:center;padding:26px 0;
+  font-family:var(--mono);font-size:12.5px;letter-spacing:.14em;color:var(--muted)}
+header a{text-decoration:none}
+header a:hover{color:var(--ink)}
+.hero{padding:72px 0 56px}
+h1{margin:0;font-size:clamp(44px,9vw,92px);font-weight:800;letter-spacing:-.035em;line-height:.98}
+h1 .m{color:var(--mint)}
+.sub{margin:22px 0 0;color:var(--muted);font-size:17px;line-height:1.55;max-width:44ch}
+.install{margin-top:38px;display:flex;gap:10px;flex-wrap:wrap}
+.cmd{flex:1 1 420px;font-family:var(--mono);font-size:13px;color:var(--ink);
+  border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;white-space:nowrap;
+  background:rgba(255,255,255,.015)}
+.cmd .p{color:var(--mint)}
+.copy{background:var(--ink);color:#0a0f16;border:0;border-radius:12px;padding:16px 26px;
+  font-weight:700;font-size:14px;min-height:52px}
+.copy:active{transform:translateY(1px)}
+.index{border-top:1px solid var(--line);margin-bottom:8px}
+.row{display:grid;grid-template-columns:52px 1fr auto auto;gap:18px;align-items:center;
+  padding:18px 10px;border-bottom:1px solid var(--line);text-decoration:none;
+  transition:background .25s ease,padding-left .25s ease}
+.row:hover,.row:focus-visible{background:rgba(255,255,255,.025);padding-left:18px}
+.row .ic{width:34px;height:34px;display:flex;align-items:center;justify-content:center}
+.row .ic svg,.row .ic img{width:30px;height:30px;display:block}
+.row .name{font-size:19px;font-weight:650;letter-spacing:-.01em}
+.row .fix{display:block;color:var(--dim);font-size:13px;font-weight:400;margin-top:3px;
+  font-family:var(--mono);letter-spacing:0}
+.row .kind{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.1em}
+.row .ver{font-family:var(--mono);font-size:13px;color:var(--dim);min-width:92px;text-align:right}
+.row .ver b{color:var(--mint);font-weight:600}
+footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  padding:34px 0 48px;color:var(--dim);font-family:var(--mono);font-size:12.5px}
+footer a{color:var(--muted);text-decoration:none}
+footer a:hover{color:var(--ink)}
+.fade{opacity:0;transform:translateY(14px);animation:up .8s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes up{to{opacity:1;transform:none}}
+@media (max-width:640px){
+  .hero{padding:44px 0 40px}
+  .row{grid-template-columns:44px 1fr auto;gap:14px;padding:16px 4px}
+  .row .kind{display:none}
+  .row .ver{min-width:0}
+  .row .fix{font-size:12px}
 }
-@media (prefers-reduced-motion:reduce){.btn{backdrop-filter:none}}
+@media (prefers-reduced-motion:reduce){.fade{animation:none;opacity:1;transform:none}.row{transition:none}}
 </style>
 </head>
 <body>
+<div class="wrap">
+  <header>
+    <span>RECONINSTALL</span>
+    <a href="https://github.com/DamnSit/Reconinstall">GITHUB ↗</a>
+  </header>
 
-<div id="yard-wrap">
-  <canvas id="yard" aria-label="Physics yard: drag and throw the 10 CLI crates through the scanner gate"></canvas>
-  <div class="hud" id="hud-top">
-    <span class="brand">RECON <b>▸ YARD</b> v0.13.1</span>
-    <span class="count">native <b id="count">0/10</b></span>
+  <div class="hero fade">
+    <h1>Official AI CLIs.<br><span class="m">Native in Termux.</span></h1>
+    <p class="sub">No proot. No wrappers. A symlink to the real binary.</p>
+    <div class="install">
+      <div class="cmd"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash</div>
+      <button class="copy" id="copy-btn" type="button">Copy</button>
+    </div>
   </div>
-  <div class="hud" id="hud-title">
-    <h1>Throw them<br>through <span class="m">recon.</span></h1>
-  </div>
-  <div id="ticker" aria-live="polite"></div>
-  <div class="hud" id="hud-bottom">
-    <span class="controls">
-      <button class="btn" id="poison" type="button" role="switch" aria-checked="false">LD_PRELOAD poison</button>
-      <button class="btn" id="rain-btn" type="button">drop again</button>
-      <button class="btn mint" id="all-btn" type="button">recon install all</button>
-    </span>
-  </div>
-</div>
 
-<main>
-  <div class="install">
-    <div class="cmd"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash <span class="c"># then: recon install all</span></div>
-    <button class="copy" id="copy-btn" type="button">COPY</button>
-  </div>
+  <nav class="index fade" id="index" aria-label="Registry" style="animation-delay:.15s"></nav>
 
   <footer>
-    <span>RECONINSTALL · MIT</span>
-    <span><a href="https://github.com/DamnSit/Reconinstall/blob/main/docs/PROBLEMS.md">13 failures</a> ·
-    <a href="https://github.com/DamnSit/Reconinstall">github</a></span>
+    <span>MIT · DamnSit</span>
+    <span><a href="https://github.com/DamnSit/Reconinstall/blob/main/docs/PROBLEMS.md">Why installs break</a></span>
   </footer>
-</main>
+</div>
 
 <script src="icons.js"></script>
 <script>
 "use strict";
 const TOOLS=[
- {name:"claude",kind:"glibc",ver:"2.1.353",fix:"patchelf -> Termux glibc"},
- {name:"codex",kind:"musl",ver:"0.179.0",fix:"DNS byte patch + ws daemon"},
- {name:"gemini",kind:"js",ver:"0.74.1",fix:"shebang -> Termux node"},
- {name:"qwen",kind:"js",ver:"0.30.9",fix:"shebang -> Termux node"},
- {name:"opencode",kind:"glibc",ver:"2.6.6",fix:"v2 tarball + patchelf"},
- {name:"agy",kind:"bionic",ver:"1.6.1",fix:"aria2 x16 + SHA512"},
- {name:"devin",kind:"musl",ver:"3000.17.27",fix:"DNS byte patch"},
- {name:"crush",kind:"musl",ver:"1.1.0",fix:"faccessat2 -> faccessat"},
- {name:"amp",kind:"glibc",ver:"0.0.1797811246",fix:"patchelf -> Termux glibc"},
- {name:"droid",kind:"glibc",ver:"1.38.0",fix:"tarball fallback + patchelf"},
+ ["claude","glibc","2.1.353","patchelf → Termux glibc"],
+ ["codex","musl","0.179.0","DNS byte patch · ws daemon"],
+ ["gemini","js","0.74.1","shebang → Termux node"],
+ ["qwen","js","0.30.9","shebang → Termux node"],
+ ["opencode","glibc","2.6.6","v2 tarball · patchelf"],
+ ["agy","bionic","1.6.1","aria2 ×16 · SHA512"],
+ ["devin","musl","3000.17.27","DNS byte patch"],
+ ["crush","musl","1.1.0","faccessat2 → faccessat"],
+ ["amp","glibc","0.0.1797811246","patchelf → Termux glibc"],
+ ["droid","glibc","1.38.0","tarball fallback · patchelf"],
 ];
-const $=id=>document.getElementById(id);
-const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/* ---------- sound + haptics ---------- */
-let AC=null;
-function blip(f,d=.06,type="square",g=.03){
-  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
-    const o=AC.createOscillator(),v=AC.createGain();
-    o.type=type;o.frequency.value=f;v.gain.value=g;
-    v.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);
-    o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}
-}
-const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
-function say(html){$("ticker").innerHTML=html}
-
-/* ---------- icons as images ---------- */
 const ICONS=window.RECON_ICONS||{};
-const imgs={};
-for(const t of TOOLS){
-  const raw=ICONS[t.name]||"";
-  const img=new Image();
-  if(raw.startsWith("<svg")) img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(raw);
-  else{const m=raw.match(/src="([^"]+)"/); if(m)img.src=m[1];}
-  imgs[t.name]=img;
-}
-
-/* ---------- physics yard ---------- */
-const cv=$("yard"),ctx=cv.getContext("2d");
-let W=0,H=0,DPR=1,crates=[],sparks=[],poison=false,drag=null,gateFlash=0,shake=0;
-const done=new Set();
-function size(){
-  DPR=Math.min(2,devicePixelRatio||1);
-  W=cv.clientWidth;H=cv.clientHeight;
-  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
-}
-function crateSize(){return W<760?Math.max(58,Math.min(76,W/5.2)):Math.max(64,Math.min(96,W/9))}
-function floorY(){return W<760?H-148:H-6}
-function gateTop(){return W<760?H*.36:H*.14}
-function drop(){
-  const s=crateSize();
-  crates=TOOLS.map((t,i)=>({
-    t,s,r:s*.52,
-    x:W*(.12+.76*Math.random()),y:-s-i*(s*.9)-Math.random()*80,
-    vx:(Math.random()-.5)*2,vy:0,rot:(Math.random()-.5)*.6,vr:(Math.random()-.5)*.04,
-    native:done.has(t.name),cool:0,prevX:0
-  }));
-}
-function gateX(){return W<760?W*.8:W*.62}
-function burst(x,y,color,n=26){
-  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=1+Math.random()*4.5;
-    sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.5,life:1,color})}
-}
-function process(c){
-  const t=c.t;
-  if(poison&&t.kind==="glibc"){
-    c.vx=-Math.abs(c.vx)*.9-3;c.vy=-4;c.vr=(Math.random()-.5)*.3;c.cool=50;gateFlash=-1;shake=8;
-    burst(gateX(),c.y,"#ff7878",30);blip(130,.16,"sawtooth",.05);buzz([40,40,90]);
-    say(`<span class="bad">✗ ${t.name}: invalid ELF header</span>`);
-    return;
-  }
-  if(!c.native){
-    c.native=true;done.add(t.name);$("count").textContent=`${done.size}/10`;
-    burst(gateX(),c.y,"#53e5be",34);blip(880,.09,"sine",.045);setTimeout(()=>blip(1320,.1,"sine",.04),70);buzz(30);
-    say(`<span class="ok">✓ ${t.name} native</span>`);
-  }else{burst(gateX(),c.y,"#75b5ff",12);blip(990,.06,"sine",.03)}
-  gateFlash=1;c.cool=40;
-}
-function step(){
-  const gx=gateX(),floor=floorY();
-  for(const c of crates){
-    if(c!==drag){
-      c.vy+=.42;c.x+=c.vx;c.y+=c.vy;c.rot+=c.vr;
-      c.vx*=.995;c.vr*=.98;
-      if(c.y+c.r>floor){c.y=floor-c.r;c.vy*=-.42;c.vx*=.86;c.vr*=.7;
-        if(Math.abs(c.vy)>2.4)blip(180+Math.random()*60,.04,"triangle",.015)}
-      if(c.x-c.r<4){c.x=4+c.r;c.vx=Math.abs(c.vx)*.7}
-      if(c.x+c.r>W-4){c.x=W-4-c.r;c.vx=-Math.abs(c.vx)*.7}
-      if(c.y-c.r<4&&c.vy<0)c.vy*=-.5;
-    }
-    if(c.cool>0)c.cool--;
-    const crossed=(c.prevX<gx&&c.x>=gx)||(c.prevX>gx&&c.x<=gx);
-    if(crossed&&c.cool===0&&Math.abs(c.vx)>1.2&&c.y>gateTop())process(c);
-    c.prevX=c.x;
-  }
-  for(let i=0;i<crates.length;i++)for(let j=i+1;j<crates.length;j++){
-    const a=crates[i],b=crates[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),min=a.r+b.r;
-    if(d>0&&d<min){
-      const nx=dx/d,ny=dy/d,overlap=(min-d)/2;
-      if(a!==drag){a.x-=nx*overlap;a.y-=ny*overlap}
-      if(b!==drag){b.x+=nx*overlap;b.y+=ny*overlap}
-      const rvx=b.vx-a.vx,rvy=b.vy-a.vy,vn=rvx*nx+rvy*ny;
-      if(vn<0){const imp=-vn*.55;
-        if(a!==drag){a.vx-=nx*imp;a.vy-=ny*imp;a.vr+=(Math.random()-.5)*.02}
-        if(b!==drag){b.vx+=nx*imp;b.vy+=ny*imp;b.vr+=(Math.random()-.5)*.02}}
-    }
-  }
-  sparks=sparks.filter(s=>s.life>0);
-  for(const s of sparks){s.x+=s.vx;s.y+=s.vy;s.vy+=.12;s.life-=.022}
-  if(gateFlash!==0)gateFlash+=gateFlash>0?-.03:.03;
-  if(Math.abs(gateFlash)<.03)gateFlash=0;
-  if(shake>0)shake*=.85;
-}
-function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
-  ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
-function draw(now){
-  ctx.clearRect(0,0,W,H);
-  ctx.save();
-  if(shake>.4)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
-  /* floor grid */
-  ctx.strokeStyle="rgba(43,59,76,.35)";ctx.lineWidth=1;
-  for(let x=0;x<W;x+=56){ctx.beginPath();ctx.moveTo(x,floorY());ctx.lineTo(x-40,floorY()+6);ctx.stroke()}
-  ctx.strokeStyle="rgba(83,229,190,.25)";ctx.beginPath();ctx.moveTo(0,floorY());ctx.lineTo(W,floorY());ctx.stroke();
-  /* gate */
-  const gx=gateX(),pulse=.55+.45*Math.sin(now/420);
-  const col=gateFlash<0?"255,120,120":poison?"246,195,104":"83,229,190";
-  const grad=ctx.createLinearGradient(gx-46,0,gx+46,0);
-  grad.addColorStop(0,`rgba(${col},0)`);
-  grad.addColorStop(.5,`rgba(${col},${.10+.14*pulse+Math.abs(gateFlash)*.25})`);
-  grad.addColorStop(1,`rgba(${col},0)`);
-  ctx.fillStyle=grad;ctx.fillRect(gx-46,gateTop(),92,floorY()-gateTop());
-  ctx.strokeStyle=`rgba(${col},${.5+.4*pulse})`;ctx.lineWidth=2;
-  ctx.setLineDash([8,7]);ctx.lineDashOffset=-now/28;
-  ctx.beginPath();ctx.moveTo(gx,gateTop());ctx.lineTo(gx,floorY());ctx.stroke();ctx.setLineDash([]);
-  ctx.fillStyle=`rgba(${col},.95)`;ctx.font="700 12px ui-monospace,monospace";ctx.textAlign="center";
-  ctx.fillText(poison?"⚠ LD_PRELOAD":"RECON GATE",gx,gateTop()-12);
-  /* crates */
-  for(const c of crates){
-    ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.rot);
-    const s=c.s;
-    ctx.shadowColor=c.native?"rgba(83,229,190,.45)":"rgba(0,0,0,.55)";
-    ctx.shadowBlur=c===drag?26:14;ctx.shadowOffsetY=8;
-    rr(-s/2,-s/2,s,s,14);
-    ctx.fillStyle=c.native?"#0d2a22":"#0e1622";ctx.fill();
-    ctx.shadowBlur=0;ctx.shadowOffsetY=0;
-    ctx.strokeStyle=c.native?"#53e5be":(poison&&c.t.kind==="glibc"?"rgba(246,195,104,.75)":"#2b3b4c");
-    ctx.lineWidth=c.native?2:1.4;ctx.stroke();
-    const img=imgs[c.t.name];
-    if(img&&img.complete&&img.naturalWidth)ctx.drawImage(img,-s*.26,-s*.34,s*.52,s*.52);
-    ctx.fillStyle=c.native?"#53e5be":"#dce6f0";
-    ctx.font=`700 ${Math.max(11,s*.16)}px ui-monospace,monospace`;ctx.textAlign="center";
-    ctx.fillText(c.t.name,0,s*.38);
-    ctx.fillStyle="rgba(133,149,169,.95)";ctx.font=`${Math.max(9,s*.115)}px ui-monospace,monospace`;
-    ctx.fillText(c.native?"NATIVE ✓":c.t.kind,0,s*.38+Math.max(11,s*.15));
-    ctx.restore();
-  }
-  for(const s of sparks){
-    ctx.globalAlpha=Math.max(0,s.life);ctx.fillStyle=s.color;
-    ctx.fillRect(s.x-2,s.y-2,4,4);
-  }
-  ctx.globalAlpha=1;
-  ctx.restore();
-}
-let raf=null,last=0;
-function loop(now){
-  if(now-last>1000/60){step();last=now}
-  draw(now);
-  raf=requestAnimationFrame(loop);
-}
-function start(){size();drop();if(!raf)raf=requestAnimationFrame(loop)}
-addEventListener("resize",()=>{size()});
-document.addEventListener("visibilitychange",()=>{
-  if(document.hidden){cancelAnimationFrame(raf);raf=null}
-  else if(!raf)raf=requestAnimationFrame(loop);
+const nav=document.getElementById("index");
+TOOLS.forEach(([name,kind,ver,fix])=>{
+  const a=document.createElement("a");
+  a.className="row";
+  a.href="https://github.com/DamnSit/Reconinstall";
+  a.innerHTML=`<span class="ic">${ICONS[name]||""}</span>`+
+    `<span class="name">${name}<span class="fix">${fix}</span></span>`+
+    `<span class="kind">${kind.toUpperCase()}</span>`+
+    `<span class="ver"><b>✓</b> ${ver}</span>`;
+  nav.appendChild(a);
 });
-/* pointer drag + throw */
-let px=0,py=0,pvx=0,pvy=0,pt=0;
-function pos(e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
-cv.addEventListener("pointerdown",e=>{
-  const p=pos(e);
-  drag=[...crates].reverse().find(c=>Math.hypot(c.x-p.x,c.y-p.y)<c.r+14)||null;
-  if(drag){cv.setPointerCapture(e.pointerId);drag.vx=drag.vy=0;px=p.x;py=p.y;pvx=pvy=0;pt=performance.now();
-    blip(520,.04);buzz(12)}
-});
-cv.addEventListener("pointermove",e=>{
-  if(!drag)return;
-  const p=pos(e),now=performance.now(),dt=Math.max(1,now-pt);
-  pvx=(p.x-px)/dt*16;pvy=(p.y-py)/dt*16;
-  drag.x=p.x;drag.y=p.y;drag.vr*=.9;
-  px=p.x;py=p.y;pt=now;
-});
-function release(){
-  if(!drag)return;
-  drag.vx=Math.max(-26,Math.min(26,pvx));drag.vy=Math.max(-26,Math.min(26,pvy));
-  drag.vr=pvx*.004;drag=null;blip(760,.05);
-}
-cv.addEventListener("pointerup",release);
-cv.addEventListener("pointercancel",release);
-/* controls */
-$("poison").addEventListener("click",()=>{
-  poison=!poison;$("poison").setAttribute("aria-checked",String(poison));
-  blip(poison?200:880,.08,"sawtooth",.03);buzz(poison?[30,30,60]:20);
-  say(poison?`<span class="warn">⚠ poison on</span>`:`<span class="ok">✓ poison off</span>`);
-});
-$("rain-btn").addEventListener("click",()=>{drop();blip(440,.06)});
-$("all-btn").addEventListener("click",()=>{
-  let i=0;
-  const iv=setInterval(()=>{
-    const c=crates.find(c=>!c.native);
-    if(!c||i++>14){clearInterval(iv);return}
-    const gx=gateX(),dir=c.x<gx?1:-1;
-    c.vx=dir*(11+Math.random()*4);c.vy=-9-Math.random()*3;c.vr=(Math.random()-.5)*.25;
-    blip(600+i*40,.05);
-  },340);
-});
-$("copy-btn").addEventListener("click",async()=>{
+document.getElementById("copy-btn").addEventListener("click",async e=>{
   try{await navigator.clipboard.writeText("curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash");
-    $("copy-btn").textContent="COPIED ✓";blip(990,.07,"sine",.04)}
-  catch(e){$("copy-btn").textContent="SELECT IT MANUALLY"}
-  setTimeout(()=>$("copy-btn").textContent="COPY",2200);
+    e.target.textContent="Copied ✓";}
+  catch(err){e.target.textContent="Select it";}
+  setTimeout(()=>e.target.textContent="Copy",2000);
 });
-start();
 </script>
 </body>
 </html>
