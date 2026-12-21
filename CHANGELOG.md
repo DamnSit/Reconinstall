@@ -7,7 +7,9 @@
   add time), SHA256 verified, aria2 resumable download, bundle kept
   whole (bin/ + libexec/ + share/) under ~/.reconinstall/devin,
   static musl binary with DNS literal byte-patched like codex,
-  symlink launcher, TUI row + upstream badge. Device test pending.
+  symlink launcher, TUI row + upstream badge. Device-verified same day
+  on the unrooted Infinix GT 30 Pro: download 4.0 MiB/s, SHA256 ok,
+  devin 3000.17.27 runs and reaches the login screen.
 
 ## 0.8.2 — 2026-12-21
 
