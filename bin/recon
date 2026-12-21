@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.7.0"
+RECON_VERSION="0.7.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1306,7 +1306,7 @@ function panel(title, lines, cols) {
 function frame() {
   const cols = Math.max(20, Math.min(out.columns || 80, 78));
   const compact = cols < 56;
-  const installed = states.filter(s => s.mark === "✓").length;
+  const installed = states.filter(s => s.mark !== "✗").length;
   const lines = [];
   lines.push(tint("RECON","text",true) + tint(" ▸ MANIFEST","mint",true) +
     tint(`  v${VERSION} · official AI CLIs, native Termux`,"muted"));
@@ -1338,8 +1338,9 @@ function frame() {
   lines.push(compact
     ? tint("[j/k]","blue")+tint(" move ","muted")+tint("[enter]","blue")+tint(" install ","muted")+tint("[q]","blue")+tint(" quit","muted")
     : tint("[↑↓/j/k]","blue")+tint(" move  ","muted")+tint("[enter]","blue")+tint(" install/update  ","muted")+
-      tint("[v]","blue")+tint(" verify  ","muted")+tint("[f]","blue")+tint(" fix  ","muted")+
-      tint("[a]","blue")+tint(" all  ","muted")+tint("[d]","blue")+tint(" doctor  ","muted")+
+      tint("[v]","blue")+tint(" verify  ","muted")+tint("[f]","blue")+tint(" fix","muted"));
+  if (!compact) lines.push(
+      tint("[a]","blue")+tint(" install all  ","muted")+tint("[d]","blue")+tint(" doctor  ","muted")+
       tint("[r]","blue")+tint(" refresh  ","muted")+tint("[q]","blue")+tint(" quit","muted"));
   if (msg) lines.push(tint(msg,"mint"));
   return lines;

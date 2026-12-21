@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 — 2026-12-21
+
+- TUI progress counts fallback-wrapper installs as installed (they
+  run; ⚠ only flags the launcher kind), footer split over two lines
+  so it no longer clips at phone widths.
+
 ## 0.7.0 — 2026-12-21
 
 - TUI rewritten in Node with the Whatsapp-HD renderer architecture:
