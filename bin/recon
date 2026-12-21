@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.11.0"
+RECON_VERSION="0.11.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -448,12 +448,15 @@ ensure_env_block() {
 # codex() daemon function. Remove the marked block to opt out.
 ensure_glibc_fn_block() {
   local rc="$1"
-  grep -q "reconinstall-glibc-fn" "$rc" 2>/dev/null && return 0
+  grep -q "reconinstall-glibc-fn v2" "$rc" 2>/dev/null && return 0
+  # replace any older block (v1 used `env ... command`, but command is a
+  # shell builtin env cannot exec)
+  sed -i '/# >>> reconinstall-glibc-fn/,/# <<< reconinstall-glibc-fn <<</d' "$rc" 2>/dev/null || true
   {
-    echo "# >>> reconinstall-glibc-fn >>>"
+    echo "# >>> reconinstall-glibc-fn v2 >>>"
     echo "# native glibc CLIs cannot load Termux's Bionic LD_PRELOAD"
     for _t in claude opencode amp droid; do
-      echo "$_t() { env -u LD_PRELOAD command $_t \"\$@\"; }"
+      echo "$_t() { env -u LD_PRELOAD \"$PREFIX/bin/$_t\" \"\$@\"; }"
     done
     echo "# <<< reconinstall-glibc-fn <<<"
   } >> "$rc"

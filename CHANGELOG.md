@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1 — 2026-12-21
+
+- Fix glibc shell functions: `env -u LD_PRELOAD command <tool>` cannot
+  work, command is a shell builtin. Functions now exec the launcher by
+  absolute path; older blocks are replaced in place.
+
 ## 0.11.0 — 2026-12-21
 
 - Root cause found for every glibc CLI landing on grun fallback:
