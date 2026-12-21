@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reconinstall</title>
+<meta name="description" content="Official AI CLIs, native in Termux.">
+<style>
+:root{
+  --bg:#070b11;--ink:#e6edf5;--muted:#8b9bb0;--dim:#55677c;--line:#1c2938;
+  --mint:#53e5be;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+  -webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{cursor:pointer;font:inherit}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.wrap{max-width:880px;margin:0 auto;padding:0 24px}
+header{display:flex;justify-content:space-between;align-items:center;padding:26px 0;
+  font-family:var(--mono);font-size:12.5px;letter-spacing:.14em;color:var(--muted)}
+header a{text-decoration:none}
+header a:hover{color:var(--ink)}
+.hero{padding:72px 0 56px}
+h1{margin:0;font-size:clamp(44px,9vw,92px);font-weight:800;letter-spacing:-.035em;line-height:.98}
+h1 .m{color:var(--mint)}
+.sub{margin:22px 0 0;color:var(--muted);font-size:17px;line-height:1.55;max-width:44ch}
+.install{margin-top:38px;display:flex;gap:10px;flex-wrap:wrap}
+.cmd{flex:1 1 420px;font-family:var(--mono);font-size:13px;color:var(--ink);
+  border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;white-space:nowrap;
+  background:rgba(255,255,255,.015)}
+.cmd .p{color:var(--mint)}
+.copy{background:var(--ink);color:#0a0f16;border:0;border-radius:12px;padding:16px 26px;
+  font-weight:700;font-size:14px;min-height:52px}
+.copy:active{transform:translateY(1px)}
+.index{border-top:1px solid var(--line);margin-bottom:8px}
+.row{display:grid;grid-template-columns:52px 1fr auto auto;gap:18px;align-items:center;
+  padding:18px 10px;border-bottom:1px solid var(--line);text-decoration:none;
+  transition:background .25s ease,padding-left .25s ease}
+.row:hover,.row:focus-visible{background:rgba(255,255,255,.025);padding-left:18px}
+.row .ic{width:34px;height:34px;display:flex;align-items:center;justify-content:center}
+.row .ic svg,.row .ic img{width:30px;height:30px;display:block}
+.row .name{font-size:19px;font-weight:650;letter-spacing:-.01em}
+.row .fix{display:block;color:var(--dim);font-size:13px;font-weight:400;margin-top:3px;
+  font-family:var(--mono);letter-spacing:0}
+.row .kind{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.1em}
+.row .ver{font-family:var(--mono);font-size:13px;color:var(--dim);min-width:92px;text-align:right}
+.row .ver b{color:var(--mint);font-weight:600}
+footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  padding:34px 0 48px;color:var(--dim);font-family:var(--mono);font-size:12.5px}
+footer a{color:var(--muted);text-decoration:none}
+footer a:hover{color:var(--ink)}
+.fade{opacity:0;transform:translateY(14px);animation:up .8s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes up{to{opacity:1;transform:none}}
+@media (max-width:640px){
+  .hero{padding:44px 0 40px}
+  .row{grid-template-columns:44px 1fr auto;gap:14px;padding:16px 4px}
+  .row .kind{display:none}
+  .row .ver{min-width:0}
+  .row .fix{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){.fade{animation:none;opacity:1;transform:none}.row{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span>RECONINSTALL</span>
+    <a href="https://github.com/DamnSit/Reconinstall">GITHUB ↗</a>
+  </header>
+
+  <div class="hero fade">
+    <h1>Official AI CLIs.<br><span class="m">Native in Termux.</span></h1>
+    <p class="sub">No proot. No wrappers. A symlink to the real binary.</p>
+    <div class="install">
+      <div class="cmd"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash</div>
+      <button class="copy" id="copy-btn" type="button">Copy</button>
+    </div>
+  </div>
+
+  <nav class="index fade" id="index" aria-label="Registry" style="animation-delay:.15s"></nav>
+
+  <footer>
+    <span>MIT · DamnSit</span>
+    <span><a href="paper.html">Paper specimen</a> · <a href="https://github.com/DamnSit/Reconinstall/blob/main/docs/PROBLEMS.md">Why installs break</a></span>
+  </footer>
+</div>
+
+<script src="icons.js"></script>
+<script>
+"use strict";
+const TOOLS=[
+ ["claude","glibc","2.1.353","patchelf → Termux glibc"],
+ ["codex","musl","0.179.0","DNS byte patch · ws daemon"],
+ ["gemini","js","0.74.1","shebang → Termux node"],
+ ["qwen","js","0.30.9","shebang → Termux node"],
+ ["opencode","glibc","2.6.6","v2 tarball · patchelf"],
+ ["agy","bionic","1.6.1","aria2 ×16 · SHA512"],
+ ["devin","musl","3000.17.27","DNS byte patch"],
+ ["crush","musl","1.1.0","faccessat2 → faccessat"],
+ ["amp","glibc","0.0.1797811246","patchelf → Termux glibc"],
+ ["droid","glibc","1.38.0","tarball fallback · patchelf"],
+];
+const ICONS=window.RECON_ICONS||{};
+const nav=document.getElementById("index");
+TOOLS.forEach(([name,kind,ver,fix])=>{
+  const a=document.createElement("a");
+  a.className="row";
+  a.href="https://github.com/DamnSit/Reconinstall";
+  a.innerHTML=`<span class="ic">${ICONS[name]||""}</span>`+
+    `<span class="name">${name}<span class="fix">${fix}</span></span>`+
+    `<span class="kind">${kind.toUpperCase()}</span>`+
+    `<span class="ver"><b>✓</b> ${ver}</span>`;
+  nav.appendChild(a);
+});
+document.getElementById("copy-btn").addEventListener("click",async e=>{
+  try{await navigator.clipboard.writeText("curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash");
+    e.target.textContent="Copied ✓";}
+  catch(err){e.target.textContent="Select it";}
+  setTimeout(()=>e.target.textContent="Copy",2000);
+});
+</script>
+</body>
+</html>
