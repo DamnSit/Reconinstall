@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.6.1"
+RECON_VERSION="0.7.0"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -103,7 +103,7 @@ pkg_version() { # pkg_version <npm-package> -> installed version or empty
   local pj="$RECON_NM/$1/package.json"
   [ -f "$pj" ] || return 0
   local v=""
-  if have node; then
+  if have node && [ -t 0 ] && [ -t 1 ]; then
     v="$(node -e 'try{console.log(require(process.argv[1]).version||"")}catch(e){}' "$pj" 2>/dev/null)"
   fi
   [ -n "$v" ] || v="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$pj" | head -1)"
@@ -189,7 +189,7 @@ native_binary() { # native_binary <tool> -> absolute path or empty
 js_entry() { # js_entry -> absolute path of the package's bin entry
   local pj="$RECON_NM/$T_PKG/package.json" rel=""
   [ -f "$pj" ] || return 0
-  if have node; then
+  if have node && [ -t 0 ] && [ -t 1 ]; then
     rel="$(node -e '
       const p=require(process.argv[1]), b=p.bin;
       if (typeof b==="string") console.log(b);
@@ -1177,7 +1177,7 @@ tui_run_action() { # runs with terminal restored, then waits for a key
   return "$rc"
 }
 
-tui() {
+tui_bash() {
   local tools=($TOOL_NAMES) sel=0 msg="" key rest restore=""
   if [ -t 0 ]; then
     restore="$(stty -g 2>/dev/null)"
@@ -1233,6 +1233,174 @@ tui() {
   [ -n "$restore" ] && stty "$restore" 2>/dev/null
   printf '\033[0m\033[?7h\033[?25h\033[?1049l\n'
   trap - EXIT INT TERM
+}
+
+tui() {
+  # Node renderer after DamnSit/Whatsapp-HD when node exists (it does
+  # once any CLI is installed); bash menu as pre-node fallback.
+  if have node && [ -t 0 ] && [ -t 1 ]; then
+    local dir="$HOME/.reconinstall"; mkdir -p "$dir"
+    cat > "$dir/tui.mjs" <<'RECON_TUI_EOF'
+// Reconinstall TUI — renderer after DamnSit/Whatsapp-HD:
+// alternate screen, autowrap off, clip every line, diff repaint,
+// truecolor base background painted over the full terminal height.
+import { spawnSync } from "node:child_process";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const PREFIX = process.env.PREFIX || "/data/data/com.termux/files/usr";
+const RECON = process.env.RECON_SELF || join(PREFIX, "bin", "recon");
+const VERSION = process.env.RECON_VERSION || "";
+const TOOLS = [
+  ["claude", "✳", "claude", "@anthropic-ai/claude-code", "glibc", "glibc binary, patchelfed"],
+  ["codex", "◆", "codex", "@openai/codex", "musl", "static musl, DNS patched"],
+  ["gemini", "✦", "gemini", "@google/gemini-cli", "js", "node bundle, shebang fixed"],
+  ["qwen", "●", "qwen", "@qwen-code/qwen-code", "js", "node bundle, shebang fixed"],
+  ["opencode", "▲", "opencode", "opencode-ai", "glibc", "glibc binary, patchelfed"],
+  ["antigravity", "⬢", "agy", "antigravity.google/cli", "bionic", "official bionic build"],
+];
+const C = { text:"220;230;240", muted:"133;149;169", border:"43;59;76",
+  mint:"83;229;190", blue:"117;181;255", warn:"246;195;104", bad:"255;120;120" };
+const BASE = "38;2;220;230;240;48;2;10;16;24";
+const out = process.stdout, inp = process.stdin;
+const style = (t, code) => `\x1b[${code}m${t}\x1b[0m\x1b[${BASE}m`;
+const tint = (t, c="text", bold=false) => style(t, `${bold?"1;":""}38;2;${C[c]}`);
+const width = (t) => [...t.replace(/\x1b\[[0-9;]*m/g, "")].length;
+const fit = (t, n) => { const p=[...t]; return p.length<=n ? t : p.slice(0,Math.max(0,n-1)).join("")+"…"; };
+const pad = (t, n) => t + " ".repeat(Math.max(0, n - width(t)));
+const clip = (t, n) => { let r="", c=0;
+  for (const tok of t.match(/\x1b\[[0-9;]*m|[^\x1b]+/g) || []) {
+    if (tok.startsWith("\x1b")) { r+=tok; continue; }
+    for (const ch of tok) { if (c>=n) return r; r+=ch; c++; } }
+  return r; };
+
+function toolState([name,,bin,pkg]) {
+  let ver = "";
+  try { ver = JSON.parse(readFileSync(join(PREFIX,"lib","node_modules",pkg,"package.json"),"utf8")).version || ""; } catch {}
+  const dest = join(PREFIX,"bin",bin);
+  if (!ver && existsSync(dest)) {
+    const r = spawnSync(dest, ["--version"], {encoding:"utf8", timeout:5000});
+    ver = ((r.stdout||"")+(r.stderr||"")).match(/\d+\.\d+\.\d+/)?.[0] || "";
+  }
+  let mark = "✗";
+  if (ver && existsSync(dest)) mark = lstatSync(dest).isSymbolicLink() ? "✓" : "⚠";
+  return { ver: ver || "-", mark };
+}
+let states = TOOLS.map(toolState);
+let daemon = false;
+function refreshDaemon() {
+  try { const pid = readFileSync(join(process.env.HOME,".reconinstall","codex-daemon.pid"),"utf8").trim();
+    process.kill(Number(pid), 0); daemon = true; } catch { daemon = false; }
+}
+refreshDaemon();
+
+let sel = 0, msg = "", prev = [], started = false;
+function panel(title, lines, cols) {
+  const inner = cols - 4, label = ` ${fit(title, cols-6)} `;
+  return [
+    tint("╭─","border") + tint(label,"mint",true) + tint("─".repeat(Math.max(0,cols-width(label)-3))+"╮","border"),
+    ...lines.map(l => tint("│","border") + " " + pad(l, inner) + " " + tint("│","border")),
+    tint("╰"+"─".repeat(cols-2)+"╯","border"),
+  ];
+}
+function frame() {
+  const cols = Math.max(20, Math.min(out.columns || 80, 78));
+  const compact = cols < 56;
+  const installed = states.filter(s => s.mark === "✓").length;
+  const lines = [];
+  lines.push(tint("RECON","text",true) + tint(" ▸ MANIFEST","mint",true) +
+    tint(`  v${VERSION} · official AI CLIs, native Termux`,"muted"));
+  lines.push("");
+  const rows = TOOLS.map(([name,glyph],i) => {
+    const s = states[i], active = i === sel;
+    const mc = s.mark==="✓" ? "mint" : s.mark==="⚠" ? "warn" : "bad";
+    const left = `${active?"›":" "} ${String(i+1).padStart(2,"0")}  ${glyph} ${name}`;
+    const row = pad(left, compact?22:26) + pad(s.ver, 11) + tint(s.mark, mc, true);
+    return active ? style(pad(row, cols-4), "1;38;2;160;250;220;48;2;17;53;45") : tint(row);
+  });
+  lines.push(...panel("CARGO · 6 OFFICIAL CLIS", rows, cols));
+  if (!compact) {
+    const [name,glyph,bin,pkg,kind,bridge] = TOOLS[sel], s = states[sel];
+    const stamp = s.mark==="✓" ? tint("[ INSTALLED ]","mint",true)
+      : s.mark==="⚠" ? tint("[ FALLBACK ]","warn",true) : tint("[ MISSING ]","bad",true);
+    const metric = (k,v) => tint(k.padEnd(8),"muted") + tint(v);
+    lines.push(...panel(`${glyph} ${name.toUpperCase()}`, [
+      stamp, metric("cmd",bin), metric("pkg",pkg),
+      metric("kind",`${kind} · ${bridge}`), metric("ver",s.ver),
+    ], cols));
+  }
+  const filled = Math.round(installed * 12 / TOOLS.length);
+  lines.push(" " + tint("█".repeat(filled)+"░".repeat(12-filled),"blue") +
+    tint(` ${installed}/${TOOLS.length} installed   `,"muted") +
+    (daemon ? tint("●","mint") : tint("○","muted")) +
+    tint(` codex daemon ${daemon?"running":"stopped"}`,"muted"));
+  lines.push("");
+  lines.push(compact
+    ? tint("[j/k]","blue")+tint(" move ","muted")+tint("[enter]","blue")+tint(" install ","muted")+tint("[q]","blue")+tint(" quit","muted")
+    : tint("[↑↓/j/k]","blue")+tint(" move  ","muted")+tint("[enter]","blue")+tint(" install/update  ","muted")+
+      tint("[v]","blue")+tint(" verify  ","muted")+tint("[f]","blue")+tint(" fix  ","muted")+
+      tint("[a]","blue")+tint(" all  ","muted")+tint("[d]","blue")+tint(" doctor  ","muted")+
+      tint("[r]","blue")+tint(" refresh  ","muted")+tint("[q]","blue")+tint(" quit","muted"));
+  if (msg) lines.push(tint(msg,"mint"));
+  return lines;
+}
+function draw() {
+  if (!started) return;
+  const rows = Math.max(3, out.rows || 24), cols = Math.max(8, out.columns || 80);
+  const lines = frame();
+  const visible = Array.from({length: rows}, (_,i) => {
+    const line = clip(lines[i] || "", cols);
+    return `\x1b[${BASE}m${line}\x1b[0m\x1b[${BASE}m${" ".repeat(Math.max(0,cols-width(line)))}\x1b[0m`;
+  });
+  let update = "";
+  for (let i=0;i<Math.max(visible.length,prev.length);i++)
+    if (visible[i] !== prev[i]) update += `\x1b[${i+1};1H\x1b[2K${visible[i]||""}`;
+  if (update) out.write(update);
+  prev = visible;
+}
+function start() {
+  inp.setRawMode(true); inp.resume(); started = true; prev = [];
+  out.write("\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[2J\x1b[H");
+  draw();
+}
+function stop() {
+  if (!started) return; started = false;
+  inp.setRawMode(false); inp.pause();
+  out.write("\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l");
+}
+function action(args, doneMsg) {
+  stop();
+  spawnSync(RECON, args, {stdio:"inherit"});
+  process.stdout.write("\n  press any key to return…");
+  inp.setRawMode(true); inp.resume();
+  inp.once("data", () => {
+    states = TOOLS.map(toolState); refreshDaemon(); msg = doneMsg;
+    start();
+  });
+}
+inp.on("data", (buf) => {
+  if (!started) return;
+  const k = buf.toString();
+  const tool = TOOLS[sel][0];
+  if (k === "q" || k === "\x03") { stop(); process.exit(0); }
+  else if (k === "j" || k === "\x1b[B") sel = (sel+1) % TOOLS.length;
+  else if (k === "k" || k === "\x1b[A") sel = (sel+TOOLS.length-1) % TOOLS.length;
+  else if (k === "\r" || k === "\n") return action(["install",tool], `${tool} done`);
+  else if (k === "v") return action(["verify",tool], "");
+  else if (k === "f") return action(["fix",tool], `${tool} fixed`);
+  else if (k === "a") return action(["install","all"], "install all done");
+  else if (k === "d") return action(["doctor"], "");
+  else if (k === "r") { states = TOOLS.map(toolState); refreshDaemon(); msg = "refreshed"; }
+  else return;
+  draw();
+});
+out.on("resize", () => { prev = []; out.write("\x1b[2J"); draw(); });
+process.on("SIGTERM", () => { stop(); process.exit(0); });
+start();
+RECON_TUI_EOF
+    RECON_SELF="$0" RECON_VERSION="$RECON_VERSION" exec node "$dir/tui.mjs"
+  fi
+  tui_bash
 }
 
 # --------------------------------------------------------------------- main

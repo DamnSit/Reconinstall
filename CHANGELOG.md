@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — 2026-12-21
+
+- TUI rewritten in Node with the Whatsapp-HD renderer architecture:
+  alternate screen, autowrap off, every line clipped to the tty
+  width, full-height truecolor background, diff repaint, resize
+  handling, numbered cargo rows and a detail panel for the selected
+  CLI. Actions leave the TUI, run the recon subcommand, and return.
+  The bash menu remains as fallback before node is installed.
+
 ## 0.6.1 — 2026-12-21
 
 - Device-report fix (ZeroTermux): alternate screen alone left old
