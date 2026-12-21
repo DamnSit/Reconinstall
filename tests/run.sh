@@ -145,7 +145,6 @@ t "list shows codex"  contains "$OUT" "@openai/codex"
 t "list shows gemini" contains "$OUT" "@google/gemini-cli"
 t "list shows qwen"   contains "$OUT" "@qwen-code/qwen-code"
 t "list shows opencode" contains "$OUT" "opencode-ai"
-t "list shows muse" contains "$OUT" "muse"
 t "list shows antigravity" contains "$OUT" "antigravity"
 OUT="$(bash "$RECON" version)"
 t "version" contains "$OUT" "reconinstall"
@@ -204,8 +203,6 @@ t "generic npm install rc=0" test "$RC" = 0
 t "generic launcher exists" test -x "$PREFIX/bin/future-cli"
 
 # --- fix / verify / uninstall ----------------------------------------------
-OUT="$(bash "$RECON" install muse 2>&1)"; RC=$?
-t "install muse rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
 OUT="$(bash "$RECON" verify all 2>&1)"; RC=$?
 t "verify all rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
 rm -f "$PREFIX/bin/claude"

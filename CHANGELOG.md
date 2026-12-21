@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.2 — 2026-12-21
+
+- Removed Muse Code from the registry. Device-verified on an
+  unrooted Infinix GT 30 Pro: the official static binary dies with
+  SIGSYS (openat2 blocked by Android seccomp) in interactive mode,
+  with --disable-sandbox, and in headless exec after login transport
+  failure. It does not run native on Android today; recon will not
+  pretend otherwise. Six verified CLIs remain.
+
 ## 0.8.1 — 2026-12-21
 
 - Device-report fix: muse interactive mode dies with SIGSYS (its
