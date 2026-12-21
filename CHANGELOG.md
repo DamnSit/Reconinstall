@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2 — 2026-12-21
+
+- TUI width from `stty size` (tty ioctl) first, tput as fallback —
+  tput can report a stale 80 under Termux pinch zoom.
+
 ## 0.5.1 — 2026-12-21
 
 - Device-report fix: TUI width now comes from the tty (tput cols),
