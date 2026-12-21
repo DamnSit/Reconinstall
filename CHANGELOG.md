@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.5 — 2026-12-21
+
+- Compact (zoomed) TUI no longer hides the detail panel or footer
+  keys; layout stacks instead of dropping information.
+
 ## 0.7.4 — 2026-12-21
 
 - `recon fix` on a glibc CLI whose native launcher still fails

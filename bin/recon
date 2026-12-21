@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.7.4"
+RECON_VERSION="0.7.5"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1358,7 +1358,7 @@ function frame() {
     return active ? style(pad(row, cols-4), "1;38;2;160;250;220;48;2;17;53;45") : tint(row);
   });
   lines.push(...panel("CARGO", rows, cols));
-  if (!compact) {
+  {
     const [name,glyph,bin,pkg,kind,bridge] = TOOLS[sel], s = states[sel];
     const stamp = s.mark==="✓" ? tint("[ INSTALLED ]","mint",true)
       : s.mark==="⚠" ? tint("[ FALLBACK ]","warn",true) : tint("[ MISSING ]","bad",true);
@@ -1377,11 +1377,10 @@ function frame() {
     (daemon ? tint("●","mint") : tint("○","muted")) +
     tint(` codex daemon ${daemon?"running":"stopped"}`,"muted"));
   lines.push("");
-  lines.push(compact
-    ? tint("[j/k]","blue")+tint(" move ","muted")+tint("[enter]","blue")+tint(" install ","muted")+tint("[q]","blue")+tint(" quit","muted")
-    : tint("[↑↓/j/k]","blue")+tint(" move  ","muted")+tint("[enter]","blue")+tint(" install/update  ","muted")+
+  lines.push(
+      tint("[↑↓/j/k]","blue")+tint(" move  ","muted")+tint("[enter]","blue")+tint(" install/update  ","muted")+
       tint("[v]","blue")+tint(" verify  ","muted")+tint("[f]","blue")+tint(" fix","muted"));
-  if (!compact) lines.push(
+  lines.push(
       tint("[a]","blue")+tint(" install all  ","muted")+tint("[d]","blue")+tint(" doctor  ","muted")+
       tint("[r]","blue")+tint(" refresh  ","muted")+tint("[q]","blue")+tint(" quit","muted"));
   if (msg) lines.push(tint(msg,"mint"));
