@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0 — 2026-12-21
+
+- Grok Build CLI added (11th registry tool): unified feed
+  x.ai/cli/unified, latest 2.0.25 at add time, agent-host glibc binary
+  via .gz + SHA256 of plain binary, aria2 resumable, patchelfed native
+  symlink; official installer links ~/.local/bin off Termux PATH.
+  glibc shell-function block bumped to v3 to include grok.
+
 ## 0.12.0 — 2026-12-21
 
 - OpenCode moves to the 2.x line: npm opencode-ai latest is still

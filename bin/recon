@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.12.0"
+RECON_VERSION="0.13.0"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -120,7 +120,7 @@ pkg_version() { # pkg_version <npm-package> -> installed version or empty
 #   T_NODE    minimum Node.js major
 #   T_DESC    one-line description
 # Adding a future CLI = adding one case here. See docs/ADDING-A-TOOL.md.
-TOOL_NAMES="claude codex gemini qwen opencode antigravity devin crush amp droid"
+TOOL_NAMES="claude codex gemini qwen opencode antigravity devin crush amp droid grok"
 T_NAME=""; T_PKG=""; T_BIN=""; T_KIND=""; T_NODE=22; T_DESC=""
 
 load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
@@ -158,6 +158,9 @@ load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
     droid)
       T_PKG="droid"; T_BIN="droid"; T_KIND="glibc"
       T_DESC="Droid (Factory) — glibc binary patchelfed to Termux glibc" ;;
+    grok)
+      T_PKG="x.ai/cli/unified"; T_BIN="grok"; T_KIND="glibc"; T_NODE=0
+      T_DESC="Grok Build (xAI) — glibc binary patchelfed to Termux glibc" ;;
     npm:*)
       T_PKG="${1#npm:}"; T_BIN="${T_PKG##*/}"; T_KIND="js"
       T_DESC="generic npm CLI ($T_PKG)" ;;
@@ -196,7 +199,7 @@ platform_pkg() { # platform_pkg <tool> <version>
 
 native_binary() { # native_binary <tool> -> absolute path or empty
   case "$1" in
-    crush|amp|opencode) echo "$RECON_HOME/$1/bin/$1"; return 0 ;;
+    crush|amp|opencode|grok) echo "$RECON_HOME/$1/bin/$1"; return 0 ;;
   esac
   local spec dir rel
   spec="$(platform_pkg "$1" "$(pkg_version "$T_PKG")")"
@@ -450,14 +453,14 @@ ensure_env_block() {
 # codex() daemon function. Remove the marked block to opt out.
 ensure_glibc_fn_block() {
   local rc="$1"
-  grep -q "reconinstall-glibc-fn v2" "$rc" 2>/dev/null && return 0
+  grep -q "reconinstall-glibc-fn v3" "$rc" 2>/dev/null && return 0
   # replace any older block (v1 used `env ... command`, but command is a
   # shell builtin env cannot exec)
   sed -i '/# >>> reconinstall-glibc-fn/,/# <<< reconinstall-glibc-fn <<</d' "$rc" 2>/dev/null || true
   {
-    echo "# >>> reconinstall-glibc-fn v2 >>>"
+    echo "# >>> reconinstall-glibc-fn v3 >>>"
     echo "# native glibc CLIs cannot load Termux's Bionic LD_PRELOAD"
-    for _t in claude opencode amp droid; do
+    for _t in claude opencode amp droid grok; do
       echo "$_t() { env -u LD_PRELOAD \"$PREFIX/bin/$_t\" \"\$@\"; }"
     done
     echo "# <<< reconinstall-glibc-fn <<<"
@@ -851,6 +854,45 @@ install_opencode() {
   write_wrapper
 }
 
+# Grok Build: unified feed at x.ai/cli/unified — latest version file,
+# agent-host-<ver>-linux-<arch> object (~306 MB; .gz ~185 MB) with
+# .sha256 of the plain binary. Official installer links ~/.local/bin
+# (off Termux PATH) and the binary is glibc, so patchelf + symlink.
+install_grok() {
+  local work="$RECON_HOME/grok" dir="$RECON_HOME/grok/bin"
+  ensure_dirs; ensure_env_block
+  run mkdir -p "$work" "$dir"
+  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] grok unified binary -> $dir/grok"; return 0; fi
+  local arch="aarch64"; [ "$CPU" = x64 ] && arch="x86_64"
+  info "querying latest grok version"
+  local version
+  version="$(curl -fsSL --retry 3 "https://x.ai/cli/unified/latest" | tr -d '[:space:]')"
+  [ -n "$version" ] || die "could not resolve latest grok version"
+  local object="agent-host-$version-linux-$arch"
+  local base="https://x.ai/cli/unified/$object"
+  info "downloading grok $version (resumable, ~185 MB gz)"
+  have aria2c || pkg_install aria2 || true
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if have aria2c; then
+      aria2c -x 16 -s 16 -k 1M --continue=true --max-tries=3 --summary-interval=5 -d "$work" -o "grok.gz" "$base.gz" && break
+    elif curl -fL -# -C - --retry 3 -o "$work/grok.gz" "$base.gz"; then break
+    fi
+    warn "download interrupted (attempt $attempt/5) — resuming"
+    [ "$attempt" = 5 ] && die "grok download failed after 5 attempts"
+    sleep 2
+  done
+  gzip -dc "$work/grok.gz" > "$dir/grok" || die "grok gunzip failed"
+  rm -f "$work/grok.gz"; chmod +x "$dir/grok"
+  local want got
+  want="$(curl -fsSL --retry 3 "$base.sha256" | awk '{print $1}' | head -1)"
+  [ -n "$want" ] || die "could not fetch grok sha256"
+  got="$(sha256sum "$dir/grok" | awk '{print $1}')"
+  [ "$got" = "$want" ] || die "grok SHA256 mismatch (want $want got $got)"
+  ok "SHA256 verified"
+  write_wrapper
+}
+
 install_crush() {
   local work="$RECON_HOME/crush" dir="$RECON_HOME/crush/bin"
   ensure_dirs; ensure_env_block
@@ -935,7 +977,7 @@ install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
   prev="$(pkg_version "$T_PKG")"
   [ -n "$prev" ] && info "$T_NAME currently at $prev"
   ensure_base "$T_KIND" "$T_NODE"
-  if [ "$T_NAME" = crush ] || [ "$T_NAME" = amp ] || [ "$T_NAME" = opencode ]; then
+  if [ "$T_NAME" = crush ] || [ "$T_NAME" = amp ] || [ "$T_NAME" = opencode ] || [ "$T_NAME" = grok ]; then
     "install_$T_NAME" "$want" || return 1
     if verify_tool; then
       record_state
@@ -997,7 +1039,7 @@ install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
 
 uninstall_tool() {
   load_tool "$1" || die "unknown tool: $1"
-  if [ "$1" = crush ] || [ "$1" = amp ] || [ "$1" = opencode ]; then
+  if [ "$1" = crush ] || [ "$1" = amp ] || [ "$1" = opencode ] || [ "$1" = grok ]; then
     run rm -f "$RECON_BIN_DIR/$1"
     run rm -rf "$RECON_HOME/$1"
     run rm -f "$RECON_HOME/state/$1"
@@ -1142,7 +1184,7 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
   recon list                   supported CLIs
   recon status                 installation status of every CLI
   recon                        interactive terminal (arrows + enter)
-  recon install <tool...>      install (claude codex gemini qwen opencode antigravity devin crush amp droid all)
+  recon install <tool...>      install (claude codex gemini qwen opencode antigravity devin crush amp droid grok all)
   recon install npm:@scope/x   install any future npm CLI the same way
   recon update <tool...>       update to latest official release
   recon fix <tool...>          rewrite native launcher + verify (after pkg upgrade)
@@ -1300,7 +1342,7 @@ TUI_TOOLS=($TOOL_NAMES)
 tui_glyph() {
   case "$1" in
     claude) echo "✳" ;; codex) echo "◆" ;; gemini) echo "✦" ;;
-    qwen) echo "●" ;; opencode) echo "▲" ;; antigravity) echo "⬢" ;; devin) echo "◈" ;; crush) echo "❋" ;; amp) echo "◍" ;; droid) echo "⬡" ;;
+    qwen) echo "●" ;; opencode) echo "▲" ;; antigravity) echo "⬢" ;; devin) echo "◈" ;; crush) echo "❋" ;; amp) echo "◍" ;; droid) echo "⬡" ;; grok) echo "◎" ;;
     *) echo "·" ;;
   esac
 }
@@ -1578,6 +1620,7 @@ const TOOLS = [
   ["crush", "❋", "crush", "@charmland/crush", "musl", "static go binary"],
   ["amp", "◍", "amp", "ampcode.com/install.sh", "glibc", "glibc binary, patchelfed"],
   ["droid", "⬡", "droid", "droid", "glibc", "glibc binary, patchelfed"],
+  ["grok", "◎", "grok", "x.ai/cli/unified", "glibc", "glibc binary, patchelfed"],
 ];
 const C = { text:"220;230;240", muted:"133;149;169", border:"43;59;76",
   mint:"83;229;190", blue:"117;181;255", warn:"246;195;104", bad:"255;120;120" };
@@ -1619,6 +1662,12 @@ const newer = (a, b) => { // is a strictly newer than b (x.y.z)?
 async function checkLatest() {
   await Promise.all(TOOLS.map(async ([name,, ,pkg]) => {
     try {
+      if (name === "grok") {
+        const r = await fetch("https://x.ai/cli/unified/latest", {signal: AbortSignal.timeout(8000)});
+        const v = (await r.text()).trim();
+        if (v) latest[name] = v;
+        return;
+      }
       if (name === "amp") {
         const r = await fetch("https://static.ampcode.com/cli/cli-version.txt", {signal: AbortSignal.timeout(8000)});
         const v = (await r.text()).trim();
@@ -1861,7 +1910,7 @@ main() {
             ensure_base "$T_KIND" "$T_NODE"
             if [ "$t" = antigravity ]; then install_antigravity latest
             elif [ "$t" = devin ]; then install_devin latest
-            elif [ "$t" = crush ] || [ "$t" = amp ] || [ "$t" = opencode ]; then
+            elif [ "$t" = crush ] || [ "$t" = amp ] || [ "$t" = opencode ] || [ "$t" = grok ]; then
               # fix reuses the downloaded binary; only install when missing
               if [ -x "$HOME/.reconinstall/$t/bin/$t" ]; then
                 [ "$t" = crush ] && patch_crush_faccessat2 "$HOME/.reconinstall/crush/bin/crush"

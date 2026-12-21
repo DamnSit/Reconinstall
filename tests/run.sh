@@ -134,6 +134,12 @@ case " $* " in
     printf '#!/usr/bin/env bash\necho "crush 1.0.0"\n' > "$d/crush_1.0.0_Linux_arm64/crush"; chmod +x "$d/crush_1.0.0_Linux_arm64/crush"
     tar -czf "$HOME/crush-fake.tar.gz" -C "$d" crush_1.0.0_Linux_arm64
     printf '{"version":"1.0.0"}\n' ;;
+  *x.ai/cli/unified/latest*)
+    printf '#!/usr/bin/env bash\necho "grok 2.0.0"\n' > "$HOME/grok-fake-bin"; chmod +x "$HOME/grok-fake-bin"
+    gzip -c "$HOME/grok-fake-bin" > "$HOME/grok-fake.gz"
+    echo "2.0.0" ;;
+  *agent-host-*.sha256*)
+    sha256sum "$HOME/grok-fake-bin" ;;
   *static.ampcode.com/cli/cli-version.txt*)
     printf '#!/usr/bin/env bash\necho "amp 1.0.0"\n' > "$HOME/amp-fake-bin"; chmod +x "$HOME/amp-fake-bin"
     gzip -c "$HOME/amp-fake-bin" > "$HOME/amp-fake.gz"
@@ -167,6 +173,7 @@ case "$out" in
   crush.tar.gz) cp "$HOME/crush-fake.tar.gz" "$dir/$out" ;;
   amp.gz) cp "$HOME/amp-fake.gz" "$dir/$out" ;;
   opencode-linux-*.tar.gz) cp "$HOME/opencode-fake.tar.gz" "$dir/$out" ;;
+  grok.gz) cp "$HOME/grok-fake.gz" "$dir/$out" ;;
   *) cp "$HOME/agy-fake.tar.gz" "$dir/$out" ;;
 esac
 EOS
@@ -243,7 +250,7 @@ t "devin native symlink launcher" test -L "$PREFIX/bin/devin"
 t "devin --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/devin"
 
 # --- crush / amp / droid ------------------------------------------------------
-for tool in crush amp droid; do
+for tool in crush amp droid grok; do
   OUT="$(bash "$RECON" install $tool 2>&1)"; RC=$?
   t "install $tool rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
   t "$tool native symlink launcher" test -L "$PREFIX/bin/$tool"
