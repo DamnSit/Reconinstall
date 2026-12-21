@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 — 2026-12-21
+
+- Device-report fix: TUI no longer full-clears and repaints on every
+  keypress (looked like constant loading/refreshing). Frames are
+  diff-rendered — only changed lines repaint, cursor-addressed.
+
 ## 0.4.0 — 2026-12-21
 
 - TUI redesign: framed panel with rounded borders, 256-color palette,

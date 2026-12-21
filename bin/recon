@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.4.0"
+RECON_VERSION="0.4.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -981,22 +981,23 @@ tui_state_cached() {
   printf '%s' "${TUI_CACHE[$1]}"
 }
 
-tui_draw() { # tui_draw <selected-index> <message>
+TUI_PREV=()
+tui_draw() { # tui_draw <selected-index> <message> — diff-rendered, no flicker
   local sel="$1" msg="$2" i=0 t st mark ver pid cols w cw compact=0
-  local installed=0 total=0 bar_filled bar title plain pad mcol row
+  local installed=0 total=0 bar_filled bar title tlen plain pad mcol row line
+  local -a FRAME=()
   cols="${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}"
   [ "$cols" -lt 64 ] && compact=1
   w=$((cols - 2)); [ "$w" -gt 76 ] && w=76; [ "$w" -lt 34 ] && w=34
-  cw=$((w - 2))  # content width between borders
-  printf '\033[H\033[2J'
-  title="─RECON · official AI CLIs, native Termux "; local tlen=41
+  cw=$((w - 2))
+  title="─RECON · official AI CLIs, native Termux "; tlen=41
   if [ "$compact" = 1 ]; then title="─RECON "; tlen=7; fi
-  printf ' %s╭%s%s%s%s╮%s\n' "$C_DIM" "$C_BOLD$C_TITLE" "$title" "$C_DIM" \
-    "$(tui_repeat $((cw - tlen)) '─')" "$C_RST"
+  printf -v line ' %s╭%s%s%s%s╮%s' "$C_DIM" "$C_BOLD$C_TITLE" "$title" "$C_DIM" \
+    "$(tui_repeat $((cw - tlen)) '─')" "$C_RST"; FRAME+=("$line")
   plain="  v$RECON_VERSION"
-  printf ' %s│%s%s%s%*s%s│%s\n' "$C_DIM" "$C_DIM" "$plain" "$C_RST" \
-    $((cw - ${#plain})) "" "$C_DIM" "$C_RST"
-  printf ' %s├%s┤%s\n' "$C_DIM" "$(tui_repeat "$cw" '─')" "$C_RST"
+  printf -v line ' %s│%s%s%s%*s%s│%s' "$C_DIM" "$C_DIM" "$plain" "$C_RST" \
+    $((cw - ${#plain})) "" "$C_DIM" "$C_RST"; FRAME+=("$line")
+  printf -v line ' %s├%s┤%s' "$C_DIM" "$(tui_repeat "$cw" '─')" "$C_RST"; FRAME+=("$line")
   for t in $TOOL_NAMES; do
     total=$((total+1))
     load_tool "$t"
@@ -1010,48 +1011,63 @@ tui_draw() { # tui_draw <selected-index> <message>
     fi
     pad=$((cw - ${#row} - 5))
     if [ "$i" = "$sel" ]; then
-      printf ' %s│%s%s %s▸%s %s%s %s%s%s%*s%s│%s\n' "$C_DIM" "$C_SEL" "$C_RST$C_SEL" \
+      printf -v line ' %s│%s%s %s▸%s %s%s %s%s%s%*s%s│%s' "$C_DIM" "$C_SEL" "$C_RST$C_SEL" \
         "$C_ACC" "$C_RST$C_SEL" "$C_BOLD" "$row" "$mcol" "$mark" "$C_RST$C_SEL" \
         "$pad" "" "$C_RST$C_DIM" "$C_RST"
     else
-      printf ' %s│%s   %s %s%s%s%*s%s│%s\n' "$C_DIM" "$C_RST" "$row" \
+      printf -v line ' %s│%s   %s %s%s%s%*s%s│%s' "$C_DIM" "$C_RST" "$row" \
         "$mcol" "$mark" "$C_RST" "$pad" "" "$C_DIM" "$C_RST"
     fi
+    FRAME+=("$line")
     i=$((i+1))
   done
-  printf ' %s├%s┤%s\n' "$C_DIM" "$(tui_repeat "$cw" '─')" "$C_RST"
+  printf -v line ' %s├%s┤%s' "$C_DIM" "$(tui_repeat "$cw" '─')" "$C_RST"; FRAME+=("$line")
   bar_filled=$(( installed * 12 / total ))
   bar="$(tui_repeat "$bar_filled" '█')$(tui_repeat $((12-bar_filled)) '░')"
   if [ "$compact" = 1 ]; then
     bar_filled=$(( installed * 8 / total ))
     bar="$(tui_repeat "$bar_filled" '█')$(tui_repeat $((8-bar_filled)) '░')"
     if pid="$(codex_daemon_pid)"; then
-      printf ' %s│%s  %s%s%s %s%d/%d%s  %s●%s daemon%*s%s│%s\n' "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" "$C_OK" "$C_RST" $((cw - 24)) "" "$C_DIM" "$C_RST"
+      printf -v line ' %s│%s  %s%s%s %s%d/%d%s  %s●%s daemon%*s%s│%s' "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" "$C_OK" "$C_RST" $((cw - 24)) "" "$C_DIM" "$C_RST"
     else
-      printf ' %s│%s  %s%s%s %s%d/%d%s  %s○%s daemon%*s%s│%s\n' "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" "$C_DIM" "$C_RST" $((cw - 24)) "" "$C_DIM" "$C_RST"
+      printf -v line ' %s│%s  %s%s%s %s%d/%d%s  %s○%s daemon%*s%s│%s' "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" "$C_DIM" "$C_RST" $((cw - 24)) "" "$C_DIM" "$C_RST"
     fi
   elif pid="$(codex_daemon_pid)"; then
-    plain="  $bar $installed/$total installed   ● codex daemon running"
-    printf ' %s│%s  %s%s%s %s%d/%d installed%s   %s●%s codex daemon %srunning%s%*s%s│%s\n' \
+    printf -v line ' %s│%s  %s%s%s %s%d/%d installed%s   %s●%s codex daemon %srunning%s%*s%s│%s' \
       "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" \
       "$C_OK" "$C_RST" "$C_DIM" "$C_RST" $((cw - 53)) "" "$C_DIM" "$C_RST"
   else
-    plain="  $bar $installed/$total installed   ○ codex daemon stopped"
-    printf ' %s│%s  %s%s%s %s%d/%d installed%s   %s○%s codex daemon %sstopped%s%*s%s│%s\n' \
+    printf -v line ' %s│%s  %s%s%s %s%d/%d installed%s   %s○%s codex daemon %sstopped%s%*s%s│%s' \
       "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" \
       "$C_DIM" "$C_RST" "$C_DIM" "$C_RST" $((cw - 53)) "" "$C_DIM" "$C_RST"
   fi
-  printf ' %s╰%s╯%s\n' "$C_DIM" "$(tui_repeat "$cw" '─')" "$C_RST"
+  FRAME+=("$line")
+  printf -v line ' %s╰%s╯%s' "$C_DIM" "$(tui_repeat "$cw" '─')" "$C_RST"; FRAME+=("$line")
   if [ "$compact" = 1 ]; then
-    printf '  %s[j/k]%s move %s[enter]%s install %s[v]%s verify\n' "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM"
-    printf '  %s[f]%s fix %s[a]%s all %s[d]%s doctor %s[q]%s quit%s\n' "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_RST"
+    printf -v line '  %s[j/k]%s move %s[enter]%s install %s[v]%s verify' "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM"; FRAME+=("$line")
+    printf -v line '  %s[f]%s fix %s[a]%s all %s[d]%s doctor %s[q]%s quit%s' "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_RST"; FRAME+=("$line")
   else
-    printf '  %s[↑↓/j/k]%s move  %s[enter]%s install/update  %s[v]%s verify  %s[f]%s fix\n' \
-      "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM"
-    printf '  %s[a]%s install all  %s[d]%s doctor  %s[r]%s refresh  %s[q]%s quit%s\n' \
-      "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_RST"
+    printf -v line '  %s[↑↓/j/k]%s move  %s[enter]%s install/update  %s[v]%s verify  %s[f]%s fix' \
+      "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM"; FRAME+=("$line")
+    printf -v line '  %s[a]%s install all  %s[d]%s doctor  %s[r]%s refresh  %s[q]%s quit%s' \
+      "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_ACC" "$C_DIM" "$C_RST"; FRAME+=("$line")
   fi
-  [ -n "$msg" ] && printf '\n  %s%s%s\n' "$C_OK" "$msg" "$C_RST"
+  if [ -n "$msg" ]; then
+    printf -v line '  %s%s%s' "$C_OK" "$msg" "$C_RST"; FRAME+=("$line")
+  fi
+  # diff render: only repaint lines that changed
+  if [ "${#TUI_PREV[@]}" = 0 ]; then printf '\033[H\033[2J'; fi
+  local n=${#FRAME[@]} j
+  for ((j=0; j<n; j++)); do
+    if [ "${FRAME[$j]}" != "${TUI_PREV[$j]:-}" ]; then
+      printf '\033[%d;1H%s\033[K' $((j+1)) "${FRAME[$j]}"
+    fi
+  done
+  if [ "${#TUI_PREV[@]}" -gt "$n" ]; then
+    for ((j=n; j<${#TUI_PREV[@]}; j++)); do printf '\033[%d;1H\033[K' $((j+1)); done
+  fi
+  printf '\033[%d;1H' $((n+1))
+  TUI_PREV=("${FRAME[@]}")
 }
 
 tui_run_action() { # runs with terminal restored, then waits for a key
@@ -1088,10 +1104,10 @@ tui() {
       k) sel=$(( (sel + ${#tools[@]} - 1) % ${#tools[@]} )) ;;
       j) sel=$(( (sel + 1) % ${#tools[@]} )) ;;
       q) break ;;
-      r) TUI_CACHE=(); msg="refreshed" ;;
+      r) TUI_CACHE=(); TUI_PREV=(); msg="refreshed" ;;
       ''|$'\n'|$'\r')
         if tui_run_action "$restore" install_tool "${tools[$sel]}" latest; then
-          TUI_CACHE=(); msg="${tools[$sel]} done"
+          TUI_CACHE=(); TUI_PREV=(); msg="${tools[$sel]} done"
         else
           msg="${tools[$sel]} FAILED — see output above"
         fi
@@ -1102,14 +1118,14 @@ tui() {
         [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
       f)
         if tui_run_action "$restore" main fix "${tools[$sel]}"; then
-          TUI_CACHE=(); msg="${tools[$sel]} fixed"
+          TUI_CACHE=(); TUI_PREV=(); msg="${tools[$sel]} fixed"
         else
           msg="${tools[$sel]} fix FAILED — see output above"
         fi
         [ -t 0 ] && stty -echo -icanon min 1 time 0 2>/dev/null ;;
       a)
         if tui_run_action "$restore" main install all; then
-          TUI_CACHE=(); msg="install all done"
+          TUI_CACHE=(); TUI_PREV=(); msg="install all done"
         else
           msg="install all finished with failures — see summary above"
         fi
