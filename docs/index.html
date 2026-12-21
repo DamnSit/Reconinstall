@@ -3,214 +3,120 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RECON ▸ MANIFEST: official AI CLIs, native in Termux</title>
+<title>RECON ▸ YARD: official AI CLIs, native in Termux</title>
 <meta name="description" content="Reconinstall fixes native Termux installation of 10 official AI CLIs. No proot, no wrappers, symlink to the real binary.">
 <style>
 :root{
-  --bg:#05090f; --panel:#0a1018; --panel2:#0e1622; --line:#2b3b4c; --line2:#1a2736;
-  --text:#dce6f0; --muted:#8595a9; --dim:#54687e; --mint:#53e5be; --blue:#75b5ff;
-  --warn:#f6c368; --bad:#ff7878; --sel:#11352d;
-  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --bg:#05090f;--panel:#0a1018;--line:#2b3b4c;--line2:#1a2736;--text:#dce6f0;
+  --muted:#8595a9;--dim:#54687e;--mint:#53e5be;--blue:#75b5ff;--warn:#f6c368;--bad:#ff7878;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box}
-html{background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--mono);overflow-x:hidden}
-#rain{position:fixed;inset:0;z-index:0;opacity:.5;pointer-events:none}
-.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;
-  background:radial-gradient(120% 90% at 50% 40%,transparent 55%,rgba(0,0,0,.55) 100%)}
-.scan{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.05;
-  background:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 3px)}
-main{position:relative;z-index:3;max-width:1240px;margin:0 auto;padding:18px 16px 60px}
 button{cursor:pointer;font:inherit}
 :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 a{color:var(--blue)}
-/* ---------- the machine ---------- */
-.machine{border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#0c1420,#0a1018 30%);
-  box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(83,229,190,.04),inset 0 1px 0 rgba(220,230,240,.06);
-  overflow:hidden}
-.m-head{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
-.dots{display:flex;gap:7px}
-.dots i{width:11px;height:11px;border-radius:50%;display:block}
-.dots i:nth-child(1){background:#3a4a5e}.dots i:nth-child(2){background:#3a4a5e}.dots i:nth-child(3){background:var(--mint)}
-.m-title{letter-spacing:.14em;font-size:13px}
-.m-title b{color:var(--mint)}
-.m-head .right{margin-left:auto;color:var(--dim);font-size:12px;display:flex;gap:16px;flex-wrap:wrap}
-.m-head .right .ok{color:var(--mint)}
-.claim{padding:26px 22px 4px}
-.claim h1{margin:0;font-size:clamp(26px,5.2vw,54px);line-height:1.04;letter-spacing:-.01em;font-weight:800}
-.claim h1 .m{color:var(--mint)} .claim h1 .d{color:var(--dim)}
-.claim p{color:var(--muted);font-size:14.5px;line-height:1.65;max-width:86ch;margin:14px 0 0}
-.claim p b{color:var(--text);font-weight:600}
-.grid{display:grid;grid-template-columns:340px 1fr;gap:0;margin-top:20px;border-top:1px solid var(--line2)}
-.cargo{border-right:1px solid var(--line2);padding:14px 12px}
-.panel-label{font-size:11px;letter-spacing:.22em;color:var(--dim);padding:2px 8px 10px;display:flex;justify-content:space-between}
-.panel-label .n{color:var(--mint)}
-.tool{display:grid;grid-template-columns:26px 22px 1fr auto;gap:8px;align-items:center;width:100%;
-  background:transparent;border:0;color:var(--text);text-align:left;padding:9px 8px;border-radius:8px;
-  font-size:14.5px;min-height:44px;position:relative}
-.tool .idx{color:var(--dim);font-size:12px}
-.tool .g{color:var(--mint);text-align:center;display:flex;align-items:center;justify-content:center}
-.tool .g svg,.tool .g img{width:19px;height:19px;display:block}
-.st-name .g svg,.st-name .g img{width:38px;height:38px;display:inline-block;vertical-align:-6px}
-.tool .kind{color:var(--dim);font-size:11.5px}
-.tool .st{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;letter-spacing:.1em;color:var(--mint);opacity:0}
-.tool:hover{background:var(--panel2)}
-.tool[aria-selected="true"]{background:var(--sel);box-shadow:inset 2px 0 0 var(--mint)}
-.tool[aria-selected="true"] .idx{color:var(--mint)}
-.tool.done .kind{opacity:0}
-.tool.done .st{opacity:1}
-.stage{padding:16px 20px 18px;position:relative;min-height:460px;display:flex;flex-direction:column}
-.stage.glitch{animation:glitch .4s steps(2) 2}
-@keyframes glitch{0%{transform:translate(0)}25%{transform:translate(-6px,2px)}50%{transform:translate(5px,-2px)}75%{transform:translate(-3px,0)}100%{transform:none}}
-.stamp{position:absolute;top:52px;right:22px;font-weight:800;font-size:14px;letter-spacing:.14em;
-  border:2.5px solid var(--mint);color:var(--mint);padding:7px 14px;border-radius:6px;
-  transform:rotate(5deg) scale(2.6);opacity:0;pointer-events:none;text-shadow:0 0 18px rgba(83,229,190,.5)}
-.stamp.on{animation:slam .3s cubic-bezier(.2,2.4,.4,1) forwards}
-@keyframes slam{to{transform:rotate(5deg) scale(1);opacity:1}}
-.st-name{font-size:clamp(30px,4.5vw,44px);font-weight:800;letter-spacing:-.01em;line-height:1}
-.st-name .g{color:var(--mint);margin-right:12px}
-.st-sub{color:var(--dim);font-size:12.5px;margin:8px 0 16px;letter-spacing:.04em}
-.spec{font-size:13px;line-height:2;overflow-x:auto;white-space:nowrap;padding-bottom:4px}
-.spec .lab{color:var(--dim);display:inline-block;width:104px;letter-spacing:.08em;font-size:11.5px}
-.spec .bad{color:var(--bad);text-decoration:line-through;text-decoration-thickness:1px}
-.spec .ok{color:var(--mint)} .spec .warn{color:var(--warn)}
-.wire{height:26px;margin:6px 0 2px;position:relative}
-.wire svg{width:100%;height:100%;display:block}
-.log{margin-top:12px;background:#04080d;border:1px solid var(--line2);border-radius:10px;
-  padding:13px 15px;font-size:13px;line-height:1.8;min-height:132px;white-space:pre-wrap;word-break:break-word;flex:1}
-.log .dim{color:var(--dim)} .log .ok{color:var(--mint)} .log .bad{color:var(--bad)} .log .warn{color:var(--warn)} .log .bl{color:var(--blue)}
-.cursor{display:inline-block;width:8px;height:15px;background:var(--mint);vertical-align:-2px;animation:blink 1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
-.controls{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.exec{background:var(--mint);color:#04231a;border:0;border-radius:9px;padding:13px 30px;font-weight:900;
-  letter-spacing:.1em;min-height:48px;box-shadow:0 6px 24px rgba(83,229,190,.25)}
-.exec:active{transform:translateY(1px)}
-.exec:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
-.toggle{display:inline-flex;gap:10px;align-items:center;font-size:12.5px;color:var(--muted);
-  border:1px solid var(--line);border-radius:9px;padding:12px 14px;min-height:48px;background:transparent}
-.toggle .dot{width:34px;height:19px;border-radius:99px;background:#22334a;position:relative;flex:none}
-.toggle .dot::after{content:"";position:absolute;top:2.5px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:.18s}
-.toggle[aria-checked="true"]{color:var(--warn);border-color:rgba(246,195,104,.55)}
-.toggle[aria-checked="true"] .dot{background:#4a3a17}
-.toggle[aria-checked="true"] .dot::after{left:17px;background:var(--warn)}
-.toggle:disabled{opacity:.35;cursor:not-allowed}
-.progress{margin-left:auto;font-size:12px;color:var(--dim);letter-spacing:.08em}
-.progress b{color:var(--mint);font-size:15px}
-.m-foot{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line2);align-items:center}
-.key{font-size:11.5px;color:var(--muted);border:1px solid var(--line2);border-radius:6px;padding:5px 9px;background:rgba(255,255,255,.02)}
-.key b{color:var(--text);font-weight:700}
-.install{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}
+#yard-wrap{position:relative;height:100svh;min-height:560px;overflow:hidden;
+  background:radial-gradient(1100px 600px at 70% -10%,rgba(83,229,190,.08),transparent 60%),
+             radial-gradient(800px 600px at 0% 110%,rgba(117,181,255,.07),transparent 60%),var(--bg)}
+#yard{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#yard:active{cursor:grabbing}
+.hud{position:absolute;z-index:3;pointer-events:none}
+.hud .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#hud-top{top:0;left:0;right:0;padding:16px 18px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{letter-spacing:.16em;font-size:13px}
+.brand b{color:var(--mint)}
+.count{font-size:13px;color:var(--muted);letter-spacing:.08em}
+.count b{color:var(--mint);font-size:18px}
+#hud-title{top:11%;left:18px;max-width:min(620px,88vw)}
+#hud-title h1{margin:0;font-size:clamp(34px,7.5vw,84px);line-height:.98;letter-spacing:-.02em;font-weight:900;
+  text-shadow:0 4px 40px rgba(0,0,0,.7)}
+#hud-title h1 .m{color:var(--mint)}
+#hud-title p{color:var(--muted);font-size:14px;line-height:1.65;max-width:52ch;margin:14px 0 0;
+  text-shadow:0 2px 18px rgba(0,0,0,.9)}
+#hud-title p b{color:var(--text)}
+#hud-bottom{left:0;right:0;bottom:0;padding:16px 18px;display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.hint{color:var(--dim);font-size:12.5px;letter-spacing:.04em}
+.hint b{color:var(--muted)}
+.controls{display:flex;gap:10px;flex-wrap:wrap;pointer-events:auto}
+.btn{background:rgba(10,16,24,.82);color:var(--text);border:1px solid var(--line);border-radius:10px;
+  padding:12px 18px;font-weight:800;letter-spacing:.05em;min-height:48px;backdrop-filter:blur(6px)}
+.btn:hover{border-color:var(--mint)}
+.btn.mint{background:var(--mint);color:#04231a;border-color:var(--mint)}
+.btn[aria-checked="true"]{color:var(--warn);border-color:rgba(246,195,104,.6)}
+#ticker{position:absolute;z-index:3;left:18px;bottom:84px;max-width:min(560px,86vw);pointer-events:none;
+  font-size:13px;line-height:1.7;text-shadow:0 2px 14px rgba(0,0,0,.95)}
+#ticker .ok{color:var(--mint)}#ticker .bad{color:var(--bad)}#ticker .warn{color:var(--warn)}#ticker .dim{color:var(--dim)}
+main{position:relative;z-index:2;max-width:1120px;margin:0 auto;padding:8px 18px 60px}
+.install{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px}
 .cmd{flex:1 1 460px;background:var(--panel);border:1px solid var(--line);border-radius:10px;
   padding:15px 16px;font-size:13px;overflow-x:auto;white-space:nowrap}
-.cmd .p{color:var(--mint)} .cmd .c{color:var(--dim)}
+.cmd .p{color:var(--mint)}.cmd .c{color:var(--dim)}
 .copy{background:transparent;color:var(--mint);border:1px solid rgba(83,229,190,.5);border-radius:10px;
-  padding:14px 22px;font-weight:800;min-height:48px;letter-spacing:.05em}
-.copy:hover{background:rgba(83,229,190,.08)}
-/* ---------- printout sections ---------- */
-section{margin-top:56px}
+  padding:14px 22px;font-weight:800;min-height:48px}
+section{margin-top:54px}
 .sec-head{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
-.sec-head h2{margin:0;font-size:clamp(20px,3.4vw,28px);letter-spacing:.02em}
+.sec-head h2{margin:0;font-size:clamp(20px,3.4vw,28px)}
 .sec-head h2 .m{color:var(--mint)}
 .sec-head p{margin:0;color:var(--dim);font-size:12.5px}
 .rows{border-top:1px solid var(--line2);margin-top:16px}
 details{border-bottom:1px solid var(--line2)}
 summary{cursor:pointer;padding:15px 6px;display:flex;gap:16px;align-items:baseline;list-style:none;min-height:48px}
 summary::-webkit-details-marker{display:none}
-summary:hover{background:rgba(255,255,255,.02)}
 summary .no{color:var(--mint);font-size:12.5px;flex:none;width:32px}
 summary .t{font-weight:700;font-size:15px}
 summary .s{color:var(--dim);font-size:12.5px;margin-left:auto;text-align:right}
 details .body{padding:0 6px 18px 48px;color:var(--muted);line-height:1.7;font-size:14px;max-width:88ch}
-details .body code{color:var(--text);font-size:.92em}
+details .body code{color:var(--text)}
 .honest{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
 .honest div{border:1px solid var(--line2);border-radius:12px;padding:20px;background:rgba(10,16,24,.72)}
 .honest h3{margin:0 0 8px;font-size:14px;letter-spacing:.06em}
 .honest h3 .m{color:var(--mint)}
 .honest p{margin:0;color:var(--muted);line-height:1.65;font-size:13.5px}
-footer{margin-top:64px;border-top:1px solid var(--line2);padding-top:22px;color:var(--dim);font-size:12.5px;
+footer{margin-top:60px;border-top:1px solid var(--line2);padding-top:22px;color:var(--dim);font-size:12.5px;
   display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
-@media (max-width:820px){
-  main{padding:10px 10px 48px}
-  .grid{grid-template-columns:1fr}
-  .cargo{border-right:0;border-bottom:1px solid var(--line2);display:flex;flex-wrap:wrap;gap:4px;padding:12px 10px}
-  .panel-label{width:100%}
-  .tool{width:auto;grid-template-columns:20px auto;gap:6px;padding:9px 11px}
-  .tool .idx,.tool .kind,.tool .st{display:none}
-  .stage{min-height:0;padding:16px 14px}
-  .stamp{top:auto;bottom:118px;right:14px}
+@media (max-width:760px){
+  #hud-title{top:8%}
+  #ticker{bottom:132px}
   .honest{grid-template-columns:1fr}
   summary .s{display:none}
   details .body{padding-left:6px}
-  .progress{margin-left:0;width:100%}
 }
-@media (prefers-reduced-motion:reduce){
-  *{animation:none!important;transition:none!important}
-  .stamp{opacity:1;transform:rotate(5deg)}
-  #rain{display:none}
-}
+@media (prefers-reduced-motion:reduce){.btn{backdrop-filter:none}}
 </style>
 </head>
 <body>
-<canvas id="rain" aria-hidden="true"></canvas>
-<div class="vignette" aria-hidden="true"></div>
-<div class="scan" aria-hidden="true"></div>
+
+<div id="yard-wrap">
+  <canvas id="yard" aria-label="Physics yard: drag and throw the 10 CLI crates through the scanner gate"></canvas>
+  <div class="hud" id="hud-top">
+    <span class="brand">RECON <b>▸ YARD</b> v0.13.1</span>
+    <span class="count">native <b id="count">0/10</b></span>
+  </div>
+  <div class="hud" id="hud-title">
+    <h1>Throw them<br>through <span class="m">recon.</span></h1>
+    <p>10 official AI CLIs, all broken on Termux in their own way. <b>Grab a crate, throw it through the
+    scanner gate.</b> It comes out the other side native: real binary, symlink launcher, no proot, no wrapper.</p>
+  </div>
+  <div id="ticker" aria-live="polite"><span class="dim">$ recon yard ready · crates inbound</span></div>
+  <div class="hud" id="hud-bottom">
+    <span class="hint"><b>drag</b> grab · <b>flick</b> throw · gate = patchelf + verify</span>
+    <span class="controls">
+      <button class="btn" id="poison" type="button" role="switch" aria-checked="false">LD_PRELOAD poison</button>
+      <button class="btn" id="rain-btn" type="button">drop again</button>
+      <button class="btn mint" id="all-btn" type="button">recon install all</button>
+    </span>
+  </div>
+</div>
 
 <main>
-  <div class="machine" id="machine">
-    <div class="m-head">
-      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span class="m-title">RECON <b>▸ MANIFEST</b> v0.13.1</span>
-      <span class="right"><span>android/aarch64</span><span>no root</span><span class="ok" id="head-count">0/10 native</span></span>
-    </div>
-
-    <div class="claim">
-      <h1>10 official CLIs.<br><span class="m">Native in Termux.</span> <span class="d">No proot.</span></h1>
-      <p>Every official installer assumes desktop Linux. Termux is Android/Bionic: npm skips the platform
-      binary, glibc cannot exec, DNS paths point at files Android does not have, seccomp shoots newer
-      syscalls on sight. Reconinstall repairs each binary in place and leaves <b>a symlink to the real
-      official executable</b>. This page is the bench. Pick a crate, press EXEC.</p>
-    </div>
-
-    <div class="grid">
-      <div class="cargo" role="listbox" aria-label="Registry CLIs" id="tools">
-        <div class="panel-label"><span>CARGO</span><span class="n" id="cargo-count">10 crates</span></div>
-      </div>
-      <div class="stage" id="stage">
-        <div class="stamp" id="stamp">INSTALLED ✓</div>
-        <div class="st-name" id="st-name"></div>
-        <div class="st-sub" id="st-sub"></div>
-        <div class="spec" id="st-spec"></div>
-        <div class="wire" aria-hidden="true">
-          <svg viewBox="0 0 600 26" preserveAspectRatio="none">
-            <path id="wire-path" d="M0,13 L600,13" fill="none" stroke="#2b3b4c" stroke-width="1.5" stroke-dasharray="3 5"/>
-            <circle id="wire-dot" r="4" fill="#53e5be" cx="0" cy="13"/>
-          </svg>
-        </div>
-        <div class="log" id="st-log" aria-live="polite"></div>
-        <div class="controls">
-          <button class="exec" id="exec-btn" type="button">EXEC ⏎</button>
-          <button class="toggle" id="preload-toggle" type="button" role="switch" aria-checked="false">
-            <span class="dot" aria-hidden="true"></span> LD_PRELOAD=termux-exec
-          </button>
-          <span class="progress">bench progress <b id="prog">0/10</b></span>
-        </div>
-      </div>
-    </div>
-
-    <div class="m-foot" aria-hidden="true">
-      <span class="key"><b>↑↓</b> select</span><span class="key"><b>enter</b> exec</span>
-      <span class="key"><b>p</b> preload poison</span><span class="key"><b>a</b> exec all</span>
-      <span class="key" style="margin-left:auto">device-verified · unrooted Infinix GT 30 Pro</span>
-    </div>
-  </div>
-
   <div class="install">
     <div class="cmd"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash <span class="c"># then: recon install all</span></div>
     <button class="copy" id="copy-btn" type="button">COPY</button>
   </div>
 
-  <section id="problems">
-    <div class="sec-head"><h2><span class="m">▸</span> FAILURE CATALOGUE</h2><p>13 ways official installs die on Termux · field-verified, not theory</p></div>
+  <section>
+    <div class="sec-head"><h2><span class="m">▸</span> FAILURE CATALOGUE</h2><p>13 ways official installs die on Termux · field-verified</p></div>
     <div class="rows" id="problem-rows"></div>
   </section>
 
@@ -228,67 +134,26 @@ footer{margin-top:64px;border-top:1px solid var(--line2);padding-top:22px;color:
   </section>
 
   <footer>
-    <span>RECONINSTALL · MIT · DamnSit</span>
+    <span>RECONINSTALL · MIT · DamnSit · device-verified on an unrooted Infinix GT 30 Pro</span>
     <span><a href="https://github.com/DamnSit/Reconinstall/blob/main/docs/PROBLEMS.md">PROBLEMS.md</a> ·
-    <a href="https://github.com/DamnSit/Reconinstall">github.com/DamnSit/Reconinstall</a></span>
+    <a href="https://github.com/DamnSit/Reconinstall">github</a></span>
   </footer>
 </main>
 
 <script src="icons.js"></script>
 <script>
 "use strict";
-const ICONS=window.RECON_ICONS||{};
 const TOOLS=[
- {name:"claude",g:"✳",kind:"glibc",pkg:"@anthropic-ai/claude-code",ver:"2.1.353",
-  from:"/lib/ld-linux-aarch64.so.1",to:"$PREFIX/glibc/lib/ld-linux-aarch64.so.1",
-  fail:"npm skips the linux-arm64 binary, postinstall does not know android",
-  fix:"--os=linux + tarball fallback, patchelf interpreter/rpath",
-  log:["platform binary present: claude-code-linux-arm64/claude","patchelf: interpreter -> Termux glibc, native exec, no grun","launcher: $PREFIX/bin/claude -> claude (symlink)","claude --version -> 2.1.353 (Claude Code)"]},
- {name:"codex",g:"◆",kind:"musl",pkg:"@openai/codex",ver:"0.179.0",
-  from:"static musl · /etc/resolv.conf",to:"static musl · /sdcard/dns.conf",
-  fail:"DNS literal points at a file Android does not have, daemon wants /tmp",
-  fix:"equal-length byte patch, loopback WebSocket app-server",
-  log:["platform binary present: codex-linux-arm64","DNS path byte-patched to /sdcard/dns.conf","plain codex auto-starts the ws daemon, --no-daemon opts out","codex --version -> codex-cli 0.179.0"]},
- {name:"gemini",g:"✦",kind:"js",pkg:"@google/gemini-cli",ver:"0.74.1",
-  from:"#!/usr/bin/env node",to:"#!$PREFIX/bin/node",
-  fail:"dead shebang, clipboardy denies Termux exists, native optionals poison it",
-  fix:"shebang rewritten in place, TERMUX_VERSION exported",
-  log:["bundle present: gemini.js","shebang -> $PREFIX/bin/node","launcher: $PREFIX/bin/gemini -> gemini.js","gemini --version -> 0.74.1"]},
- {name:"qwen",g:"●",kind:"js",pkg:"@qwen-code/qwen-code",ver:"0.30.9",
-  from:"#!/usr/bin/env node",to:"#!$PREFIX/bin/node",
-  fail:"same dead shebang and native optional traps as gemini",
-  fix:"shebang rewritten in place, symlink launcher",
-  log:["bundle present","shebang -> $PREFIX/bin/node","launcher: $PREFIX/bin/qwen","qwen --version -> 0.30.9"]},
- {name:"opencode",g:"▲",kind:"glibc",pkg:"anomalyco/opencode releases",ver:"2.6.6",
-  from:"/lib/ld-linux-aarch64.so.1",to:"$PREFIX/glibc/lib/ld-linux-aarch64.so.1",
-  fail:"v2 ships via GitHub releases, npm latest is stuck on 1.x",
-  fix:"official tarball, SHA256SUMS, aria2 resumable, patchelf",
-  log:["downloading opencode 2.6.6, resumable","SHA256 verified against SHA256SUMS","patchelf: interpreter -> Termux glibc","opencode --version -> 2.6.6"]},
- {name:"agy",g:"⬢",kind:"bionic",pkg:"antigravity.google/cli",ver:"1.6.1",
-  from:"official Bionic build",to:"official Bionic build, delivered whole",
-  fail:"single-connection download crawls at kbps and gets killed",
-  fix:"manifest + SHA512, aria2 16-connection resumable",
-  log:["downloading agy 1.6.1, aria2 x16","SHA512 verified","launcher: $PREFIX/bin/agy","agy --version -> 1.6.1"]},
- {name:"devin",g:"◈",kind:"musl",pkg:"cli.devin.ai",ver:"3000.17.27",
-  from:"static musl · /etc/resolv.conf",to:"static musl · /sdcard/dns.conf",
-  fail:"installer links ~/.local/bin off PATH, DNS path missing",
-  fix:"manifest + SHA256 bundle kept whole, DNS byte patch",
-  log:["downloading devin 3000.17.27, resumable","SHA256 verified","DNS path byte-patched to /sdcard/dns.conf","devin reaches the login screen"]},
- {name:"crush",g:"❋",kind:"musl",pkg:"@charmland/crush",ver:"1.1.0",
-  from:"static Go · faccessat2 (439)",to:"static Go · faccessat (48)",
-  fail:"no android-arm64 archive, Go LookPath dies SIGSYS on faccessat2",
-  fix:"official Linux_arm64 tarball, one-instruction byte patch",
-  log:["crush 1.1.0 tarball verified","mov x0,#439 -> mov x0,#48, seccomp appeased","launcher: $PREFIX/bin/crush","crush runs interactively"]},
- {name:"amp",g:"◍",kind:"glibc",pkg:"ampcode.com",ver:"0.0.1797811246",
-  from:"/lib/ld-linux-aarch64.so.1",to:"$PREFIX/glibc/lib/ld-linux-aarch64.so.1",
-  fail:"glibc binary dropped in ~/.amp/bin, off PATH, cannot exec",
-  fix:"version + SHA256 flow, aria2 resumable, patchelf",
-  log:["downloading amp, resumable","SHA256 verified","patchelf: interpreter -> Termux glibc","amp --version -> 0.0.1797811246"]},
- {name:"droid",g:"⬡",kind:"glibc",pkg:"droid · @factory/cli-linux-arm64",ver:"1.38.0",
-  from:"/lib/ld-linux-aarch64.so.1",to:"$PREFIX/glibc/lib/ld-linux-aarch64.so.1",
-  fail:"npm optionalDependency skipped on android",
-  fix:"--os=linux + tarball fallback, patchelf",
-  log:["npm skipped the platform package, fetching official tarball","platform binary installed: bin/droid","patchelf: interpreter -> Termux glibc","droid --version -> 1.38.0"]},
+ {name:"claude",kind:"glibc",ver:"2.1.353",fix:"patchelf -> Termux glibc"},
+ {name:"codex",kind:"musl",ver:"0.179.0",fix:"DNS byte patch + ws daemon"},
+ {name:"gemini",kind:"js",ver:"0.74.1",fix:"shebang -> Termux node"},
+ {name:"qwen",kind:"js",ver:"0.30.9",fix:"shebang -> Termux node"},
+ {name:"opencode",kind:"glibc",ver:"2.6.6",fix:"v2 tarball + patchelf"},
+ {name:"agy",kind:"bionic",ver:"1.6.1",fix:"aria2 x16 + SHA512"},
+ {name:"devin",kind:"musl",ver:"3000.17.27",fix:"DNS byte patch"},
+ {name:"crush",kind:"musl",ver:"1.1.0",fix:"faccessat2 -> faccessat"},
+ {name:"amp",kind:"glibc",ver:"0.0.1797811246",fix:"patchelf -> Termux glibc"},
+ {name:"droid",kind:"glibc",ver:"1.38.0",fix:"tarball fallback + patchelf"},
 ];
 const PROBLEMS=[
  ["npm skips the native binary","platform: android","Termux Node reports android, so npm silently skips os:[linux] platform optionalDependencies. The CLI installs, the binary never arrives. Recon forces --os=linux and falls back to the official platform tarball."],
@@ -302,161 +167,228 @@ const PROBLEMS=[
  ["Old Node, missing base tools","environment first","Doctor checks Termux build, arch, Node, mirrors and base packages before any install, and heals what is missing."],
  ["No /tmp","Android has none","TMPDIR points at $PREFIX/tmp everywhere, including the codex daemon workaround: a loopback WebSocket app-server instead of the /tmp unix socket."],
  ["Half-failed installs","npm is not transactional","Retries with cache verification, --version proof after every install, automatic rollback to the previous working version on update failure."],
- ["Bionic LD_PRELOAD kills glibc","libc.so: invalid ELF header","Termux exports LD_PRELOAD=libtermux-exec-ld-preload.so. The glibc loader tries to load that Bionic library into every native glibc process and dies. A marked shell function per glibc CLI drops LD_PRELOAD for that exec only. This one hid for a day behind the grun fallback. Try it on the bench: toggle the poison, press EXEC."],
+ ["Bionic LD_PRELOAD kills glibc","libc.so: invalid ELF header","Termux exports LD_PRELOAD=libtermux-exec-ld-preload.so. The glibc loader tries to load that Bionic library into every native glibc process and dies. A marked shell function per glibc CLI drops LD_PRELOAD for that exec only. Try it in the yard: poison on, throw a glibc crate."],
  ["Seccomp SIGSYS","faccessat2 · openat2","Android seccomp kills newer syscalls instead of returning ENOSYS. Crush's faccessat2 byte-patches to faccessat, same signature. Muse Code's openat2 has no drop-in equivalent, so it left the registry."],
 ];
 const $=id=>document.getElementById(id);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-let sel=0,running=false,preload=false;
-const done=new Set();
-
-/* sound: tiny synth, only after user gesture */
-let AC=null;
-function blip(f,d=.05,type="square",g=.03){
-  try{
-    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
-    const o=AC.createOscillator(),v=AC.createGain();
-    o.type=type;o.frequency.value=f;v.gain.value=g;
-    v.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);
-    o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d);
-  }catch(e){}
-}
-const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
-
-/* cargo list */
-const toolsEl=$("tools");
-TOOLS.forEach((t,i)=>{
-  const b=document.createElement("button");
-  b.className="tool";b.type="button";b.setAttribute("role","option");
-  b.setAttribute("aria-selected",i===0?"true":"false");
-  b.innerHTML=`<span class="idx">${String(i+1).padStart(2,"0")}</span><span class="g">${ICONS[t.name]||t.g}</span><span>${t.name}</span><span class="kind">${t.kind}</span><span class="st">NATIVE ✓</span>`;
-  b.addEventListener("click",()=>{select(i);blip(660,.04)});
-  toolsEl.appendChild(b);
-});
-const rowsEl=$("problem-rows");
 PROBLEMS.forEach((p,i)=>{
   const d=document.createElement("details");
   d.innerHTML=`<summary><span class="no">${String(i+1).padStart(2,"0")}</span><span class="t">${p[0]}</span><span class="s">${p[1]}</span></summary><div class="body">${p[2]}</div>`;
-  rowsEl.appendChild(d);
+  $("problem-rows").appendChild(d);
 });
 
-function select(i){
-  sel=(i+TOOLS.length)%TOOLS.length;
-  [...toolsEl.querySelectorAll(".tool")].forEach((el,j)=>el.setAttribute("aria-selected",j===sel?"true":"false"));
-  const t=TOOLS[sel];
-  $("st-name").innerHTML=`<span class="g">${ICONS[t.name]||t.g}</span>${t.name}`;
-  $("st-sub").textContent=`${t.pkg} · ${t.kind} · device-verified ${t.ver}`;
-  $("st-spec").innerHTML=
-    `<span class="lab">INTERP</span><span class="bad">${t.from}</span> <span style="color:var(--dim)">-></span> <span class="ok">${t.to}</span>\n`+
-    `<span class="lab">FAILURE</span><span class="warn">${t.fail}</span>\n`+
-    `<span class="lab">RECON FIX</span>${t.fix}`;
-  $("st-log").innerHTML=`<span class="dim">$ recon install ${t.name}</span>\n<span class="dim">bench ready. EXEC runs the real repair sequence.</span> <span class="cursor"></span>`;
-  $("stamp").classList.toggle("on",done.has(sel));
-  const tg=$("preload-toggle");
-  tg.disabled=t.kind!=="glibc";
-  tg.title=t.kind==="glibc"?"Termux exports this into every process":"only glibc binaries load it";
-  if(t.kind!=="glibc"&&preload){preload=false;tg.setAttribute("aria-checked","false")}
+/* ---------- sound + haptics ---------- */
+let AC=null;
+function blip(f,d=.06,type="square",g=.03){
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(),v=AC.createGain();
+    o.type=type;o.frequency.value=f;v.gain.value=g;
+    v.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);
+    o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}
 }
-function setProgress(){
-  $("prog").textContent=`${done.size}/10`;
-  $("head-count").textContent=`${done.size}/10 native`;
-  if(done.size===10)$("cargo-count").textContent="all native ✓";
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+function say(html){$("ticker").innerHTML=html}
+
+/* ---------- icons as images ---------- */
+const ICONS=window.RECON_ICONS||{};
+const imgs={};
+for(const t of TOOLS){
+  const raw=ICONS[t.name]||"";
+  const img=new Image();
+  if(raw.startsWith("<svg")) img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(raw);
+  else{const m=raw.match(/src="([^"]+)"/); if(m)img.src=m[1];}
+  imgs[t.name]=img;
 }
-function wireRun(crash){
-  const dot=$("wire-dot"),path=$("wire-path");
-  path.setAttribute("stroke",crash?"#ff7878":"#53e5be");
-  dot.setAttribute("fill",crash?"#ff7878":"#53e5be");
-  if(reduced){dot.setAttribute("cx",crash?180:600);return}
-  const t0=performance.now(),dur=crash?420:1100,end=crash?180:600;
-  (function step(now){
-    const k=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-k,3);
-    dot.setAttribute("cx",String(end*e));
-    dot.setAttribute("cy",String(13+Math.sin(e*Math.PI)*(crash?7:-7)));
-    if(k<1)requestAnimationFrame(step);
-  })(t0);
+
+/* ---------- physics yard ---------- */
+const cv=$("yard"),ctx=cv.getContext("2d");
+let W=0,H=0,DPR=1,crates=[],sparks=[],poison=false,drag=null,gateFlash=0,shake=0;
+const done=new Set();
+function size(){
+  DPR=Math.min(2,devicePixelRatio||1);
+  W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
 }
-function exec(idx){
-  return new Promise(res=>{
-    if(running)return res();
-    const t=TOOLS[idx],log=$("st-log"),stage=$("stage"),btn=$("exec-btn");
-    running=true;btn.disabled=true;$("stamp").classList.remove("on");
-    const crash=preload&&t.kind==="glibc";
-    wireRun(crash);
-    const lines=crash?[
-      `<span class="bl">$ ${t.name} --version</span>`,
-      `<span class="bad">✗ error while loading shared libraries: $PREFIX/glibc/lib/libc.so: invalid ELF header</span>`,
-      `<span class="warn">⚠ LD_PRELOAD=libtermux-exec-ld-preload.so is Bionic. glibc loader chokes on it.</span>`,
-      `<span class="dim">recon drops it for this exec only. toggle it off, EXEC again.</span>`]
-    :[`<span class="bl">$ recon install ${t.name}</span>`,
-      ...t.log.map(l=>`<span class="ok">✓</span> ${l}`),
-      `<span class="ok">✓ native symlink. no proot, no wrapper.</span>`];
-    log.innerHTML="";
-    const step=reduced?0:300;
-    lines.forEach((l,i)=>setTimeout(()=>{
-      log.innerHTML+=(i?"\n":"")+l;
-      blip(crash?140:520+i*90,.05,crash?"sawtooth":"square",.025);
-      if(i===lines.length-1){
-        running=false;btn.disabled=false;
-        if(crash){stage.classList.remove("glitch");void stage.offsetWidth;stage.classList.add("glitch");buzz([40,40,80])}
-        else{done.add(idx);toolsEl.querySelectorAll(".tool")[idx].classList.add("done");
-          if(idx===sel)$("stamp").classList.add("on");setProgress();buzz(25);blip(1180,.09,"sine",.04)}
-        res();
-      }
-    },step*(i+1)));
-  });
+function crateSize(){return Math.max(64,Math.min(96,W/9))}
+function drop(){
+  const s=crateSize();
+  crates=TOOLS.map((t,i)=>({
+    t,s,r:s*.52,
+    x:W*(.12+.76*Math.random()),y:-s-i*(s*.9)-Math.random()*80,
+    vx:(Math.random()-.5)*2,vy:0,rot:(Math.random()-.5)*.6,vr:(Math.random()-.5)*.04,
+    native:done.has(t.name),cool:0,prevX:0
+  }));
+  say(`<span class="dim">$ recon yard · 10 crates inbound · throw them through the gate</span>`);
 }
-$("exec-btn").addEventListener("click",()=>exec(sel));
-$("preload-toggle").addEventListener("click",()=>{
-  preload=!preload;$("preload-toggle").setAttribute("aria-checked",String(preload));
-  blip(preload?220:880,.06);
+function gateX(){return W*.62}
+function burst(x,y,color,n=26){
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=1+Math.random()*4.5;
+    sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.5,life:1,color})}
+}
+function process(c){
+  const t=c.t;
+  if(poison&&t.kind==="glibc"){
+    c.vx=-Math.abs(c.vx)*.9-3;c.vy=-4;c.vr=(Math.random()-.5)*.3;c.cool=50;gateFlash=-1;shake=8;
+    burst(gateX(),c.y,"#ff7878",30);blip(130,.16,"sawtooth",.05);buzz([40,40,90]);
+    say(`<span class="bad">✗ ${t.name}: libc.so: invalid ELF header</span><br><span class="warn">⚠ LD_PRELOAD poison. recon drops it per-exec. turn it off.</span>`);
+    return;
+  }
+  if(!c.native){
+    c.native=true;done.add(t.name);$("count").textContent=`${done.size}/10`;
+    burst(gateX(),c.y,"#53e5be",34);blip(880,.09,"sine",.045);setTimeout(()=>blip(1320,.1,"sine",.04),70);buzz(30);
+    say(`<span class="ok">✓ ${t.name} ${t.ver} native</span> <span class="dim">· ${t.fix} · symlink launcher</span>`+
+        (done.size===10?`<br><span class="ok">✓ 10/10 native. yard cleared, prick.</span>`:""));
+  }else{burst(gateX(),c.y,"#75b5ff",12);blip(990,.06,"sine",.03)}
+  gateFlash=1;c.cool=40;
+}
+function step(){
+  const gx=gateX(),floor=H-6;
+  for(const c of crates){
+    if(c!==drag){
+      c.vy+=.42;c.x+=c.vx;c.y+=c.vy;c.rot+=c.vr;
+      c.vx*=.995;c.vr*=.98;
+      if(c.y+c.r>floor){c.y=floor-c.r;c.vy*=-.42;c.vx*=.86;c.vr*=.7;
+        if(Math.abs(c.vy)>2.4)blip(180+Math.random()*60,.04,"triangle",.015)}
+      if(c.x-c.r<4){c.x=4+c.r;c.vx=Math.abs(c.vx)*.7}
+      if(c.x+c.r>W-4){c.x=W-4-c.r;c.vx=-Math.abs(c.vx)*.7}
+      if(c.y-c.r<4&&c.vy<0)c.vy*=-.5;
+    }
+    if(c.cool>0)c.cool--;
+    const crossed=(c.prevX<gx&&c.x>=gx)||(c.prevX>gx&&c.x<=gx);
+    if(crossed&&c.cool===0&&Math.abs(c.vx)>1.2&&c.y>H*.18)process(c);
+    c.prevX=c.x;
+  }
+  for(let i=0;i<crates.length;i++)for(let j=i+1;j<crates.length;j++){
+    const a=crates[i],b=crates[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),min=a.r+b.r;
+    if(d>0&&d<min){
+      const nx=dx/d,ny=dy/d,overlap=(min-d)/2;
+      if(a!==drag){a.x-=nx*overlap;a.y-=ny*overlap}
+      if(b!==drag){b.x+=nx*overlap;b.y+=ny*overlap}
+      const rvx=b.vx-a.vx,rvy=b.vy-a.vy,vn=rvx*nx+rvy*ny;
+      if(vn<0){const imp=-vn*.55;
+        if(a!==drag){a.vx-=nx*imp;a.vy-=ny*imp;a.vr+=(Math.random()-.5)*.02}
+        if(b!==drag){b.vx+=nx*imp;b.vy+=ny*imp;b.vr+=(Math.random()-.5)*.02}}
+    }
+  }
+  sparks=sparks.filter(s=>s.life>0);
+  for(const s of sparks){s.x+=s.vx;s.y+=s.vy;s.vy+=.12;s.life-=.022}
+  if(gateFlash!==0)gateFlash+=gateFlash>0?-.03:.03;
+  if(Math.abs(gateFlash)<.03)gateFlash=0;
+  if(shake>0)shake*=.85;
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function draw(now){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  if(shake>.4)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  /* floor grid */
+  ctx.strokeStyle="rgba(43,59,76,.35)";ctx.lineWidth=1;
+  for(let x=0;x<W;x+=56){ctx.beginPath();ctx.moveTo(x,H-6);ctx.lineTo(x-40,H);ctx.stroke()}
+  ctx.strokeStyle="rgba(83,229,190,.25)";ctx.beginPath();ctx.moveTo(0,H-6);ctx.lineTo(W,H-6);ctx.stroke();
+  /* gate */
+  const gx=gateX(),pulse=.55+.45*Math.sin(now/420);
+  const col=gateFlash<0?"255,120,120":poison?"246,195,104":"83,229,190";
+  const grad=ctx.createLinearGradient(gx-46,0,gx+46,0);
+  grad.addColorStop(0,`rgba(${col},0)`);
+  grad.addColorStop(.5,`rgba(${col},${.10+.14*pulse+Math.abs(gateFlash)*.25})`);
+  grad.addColorStop(1,`rgba(${col},0)`);
+  ctx.fillStyle=grad;ctx.fillRect(gx-46,H*.14,92,H*.86);
+  ctx.strokeStyle=`rgba(${col},${.5+.4*pulse})`;ctx.lineWidth=2;
+  ctx.setLineDash([8,7]);ctx.lineDashOffset=-now/28;
+  ctx.beginPath();ctx.moveTo(gx,H*.14);ctx.lineTo(gx,H-6);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=`rgba(${col},.95)`;ctx.font="700 12px ui-monospace,monospace";ctx.textAlign="center";
+  ctx.fillText(poison?"⚠ LD_PRELOAD":"RECON GATE",gx,H*.14-12);
+  ctx.font="11px ui-monospace,monospace";ctx.fillStyle="rgba(133,149,169,.9)";
+  ctx.fillText("patchelf · verify · symlink",gx,H*.14+16);
+  /* crates */
+  for(const c of crates){
+    ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.rot);
+    const s=c.s;
+    ctx.shadowColor=c.native?"rgba(83,229,190,.45)":"rgba(0,0,0,.55)";
+    ctx.shadowBlur=c===drag?26:14;ctx.shadowOffsetY=8;
+    rr(-s/2,-s/2,s,s,14);
+    ctx.fillStyle=c.native?"#0d2a22":"#0e1622";ctx.fill();
+    ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+    ctx.strokeStyle=c.native?"#53e5be":(poison&&c.t.kind==="glibc"?"rgba(246,195,104,.75)":"#2b3b4c");
+    ctx.lineWidth=c.native?2:1.4;ctx.stroke();
+    const img=imgs[c.t.name];
+    if(img&&img.complete&&img.naturalWidth)ctx.drawImage(img,-s*.26,-s*.34,s*.52,s*.52);
+    ctx.fillStyle=c.native?"#53e5be":"#dce6f0";
+    ctx.font=`700 ${Math.max(11,s*.16)}px ui-monospace,monospace`;ctx.textAlign="center";
+    ctx.fillText(c.t.name,0,s*.38);
+    ctx.fillStyle="rgba(133,149,169,.95)";ctx.font=`${Math.max(9,s*.115)}px ui-monospace,monospace`;
+    ctx.fillText(c.native?"NATIVE ✓":c.t.kind,0,s*.38+Math.max(11,s*.15));
+    ctx.restore();
+  }
+  for(const s of sparks){
+    ctx.globalAlpha=Math.max(0,s.life);ctx.fillStyle=s.color;
+    ctx.fillRect(s.x-2,s.y-2,4,4);
+  }
+  ctx.globalAlpha=1;
+  ctx.restore();
+}
+let raf=null,last=0;
+function loop(now){
+  if(now-last>1000/60){step();last=now}
+  draw(now);
+  raf=requestAnimationFrame(loop);
+}
+function start(){size();drop();if(!raf)raf=requestAnimationFrame(loop)}
+addEventListener("resize",()=>{size()});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){cancelAnimationFrame(raf);raf=null}
+  else if(!raf)raf=requestAnimationFrame(loop);
+});
+/* pointer drag + throw */
+let px=0,py=0,pvx=0,pvy=0,pt=0;
+function pos(e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+cv.addEventListener("pointerdown",e=>{
+  const p=pos(e);
+  drag=[...crates].reverse().find(c=>Math.hypot(c.x-p.x,c.y-p.y)<c.r+14)||null;
+  if(drag){cv.setPointerCapture(e.pointerId);drag.vx=drag.vy=0;px=p.x;py=p.y;pvx=pvy=0;pt=performance.now();
+    blip(520,.04);buzz(12)}
+});
+cv.addEventListener("pointermove",e=>{
+  if(!drag)return;
+  const p=pos(e),now=performance.now(),dt=Math.max(1,now-pt);
+  pvx=(p.x-px)/dt*16;pvy=(p.y-py)/dt*16;
+  drag.x=p.x;drag.y=p.y;drag.vr*=.9;
+  px=p.x;py=p.y;pt=now;
+});
+function release(){
+  if(!drag)return;
+  drag.vx=Math.max(-26,Math.min(26,pvx));drag.vy=Math.max(-26,Math.min(26,pvy));
+  drag.vr=pvx*.004;drag=null;blip(760,.05);
+}
+cv.addEventListener("pointerup",release);
+cv.addEventListener("pointercancel",release);
+/* controls */
+$("poison").addEventListener("click",()=>{
+  poison=!poison;$("poison").setAttribute("aria-checked",String(poison));
+  blip(poison?200:880,.08,"sawtooth",.03);buzz(poison?[30,30,60]:20);
+  say(poison?`<span class="warn">⚠ LD_PRELOAD=termux-exec exported. glibc crates will die at the gate.</span>`
+            :`<span class="ok">✓ poison dropped. glibc execs clean.</span>`);
+});
+$("rain-btn").addEventListener("click",()=>{drop();blip(440,.06)});
+$("all-btn").addEventListener("click",()=>{
+  let i=0;
+  const iv=setInterval(()=>{
+    const c=crates.find(c=>!c.native);
+    if(!c||i++>14){clearInterval(iv);return}
+    const gx=gateX(),dir=c.x<gx?1:-1;
+    c.vx=dir*(11+Math.random()*4);c.vy=-9-Math.random()*3;c.vr=(Math.random()-.5)*.25;
+    blip(600+i*40,.05);
+  },340);
 });
 $("copy-btn").addEventListener("click",async()=>{
-  const cmd="curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash";
-  try{await navigator.clipboard.writeText(cmd);$("copy-btn").textContent="COPIED ✓";blip(990,.07,"sine",.04)}
+  try{await navigator.clipboard.writeText("curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash");
+    $("copy-btn").textContent="COPIED ✓";blip(990,.07,"sine",.04)}
   catch(e){$("copy-btn").textContent="SELECT IT MANUALLY"}
   setTimeout(()=>$("copy-btn").textContent="COPY",2200);
 });
-addEventListener("keydown",async e=>{
-  if(e.metaKey||e.ctrlKey||e.altKey)return;
-  const tag=(e.target.tagName||"").toLowerCase();
-  if(tag==="input"||tag==="textarea")return;
-  if(e.key==="ArrowDown"||e.key==="j"){e.preventDefault();select(sel+1);blip(600,.03)}
-  else if(e.key==="ArrowUp"||e.key==="k"){e.preventDefault();select(sel-1);blip(600,.03)}
-  else if(e.key==="Enter"&&tag!=="button"&&tag!=="summary"){e.preventDefault();exec(sel)}
-  else if(e.key==="p"&&!$("preload-toggle").disabled){$("preload-toggle").click()}
-  else if(e.key==="a"&&!running){
-    for(let i=0;i<TOOLS.length;i++){select(i);await exec(i)}
-  }
-});
-
-/* byte rain: sparse hex drift, pauses offscreen */
-const cv=$("rain"),ctx=cv.getContext("2d");
-let W,H,cols=[],raf=null;
-const GL="0123456789abcdef";
-function sizeRain(){
-  W=cv.width=innerWidth;H=cv.height=innerHeight;
-  cols=Array.from({length:Math.floor(W/26)},(_,i)=>({x:i*26+8,y:Math.random()*H,s:.25+Math.random()*.7,
-    ch:GL[Math.random()*16|0]+GL[Math.random()*16|0]}));
-}
-function rainFrame(){
-  ctx.clearRect(0,0,W,H);ctx.font="11px ui-monospace,monospace";
-  for(const c of cols){
-    ctx.fillStyle=Math.random()<.02?"rgba(83,229,190,.5)":"rgba(84,104,126,.34)";
-    ctx.fillText(c.ch,c.x,c.y);
-    c.y+=c.s;if(Math.random()<.01)c.ch=GL[Math.random()*16|0]+GL[Math.random()*16|0];
-    if(c.y>H+20){c.y=-20;c.x=Math.random()*W}
-  }
-  raf=requestAnimationFrame(rainFrame);
-}
-if(!reduced){
-  sizeRain();rainFrame();
-  addEventListener("resize",sizeRain);
-  document.addEventListener("visibilitychange",()=>{
-    if(document.hidden){cancelAnimationFrame(raf);raf=null}
-    else if(!raf)rainFrame();
-  });
-}
-select(0);setProgress();
+start();
 </script>
 </body>
 </html>
