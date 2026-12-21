@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.5.0"
+RECON_VERSION="0.5.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1074,10 +1074,9 @@ tui_draw() { # tui_draw <selected-index> <message> — diff-rendered, no flicker
     return
   fi
   [ "${#TUI_PREV[@]}" = 0 ] && TUI_DAEMON="$(codex_daemon_pid || true)"
-  if [ -n "${COLUMNS:-}" ]; then cols="$COLUMNS"
-  elif [ -n "$TUI_COLS" ]; then cols="$TUI_COLS"
-  else cols="$(tput cols 2>/dev/null || echo 80)"; TUI_COLS="$cols"; fi
-  [ "$cols" -lt 64 ] && compact=1
+  # COLUMNS goes stale under pinch zoom; tput asks the tty directly.
+  cols="$(tput cols 2>/dev/null || echo 80)"; TUI_COLS="$cols"
+  [ "$cols" -lt 72 ] && compact=1
   TUI_COMPACT="$compact"
   w=$((cols - 2)); [ "$w" -gt 76 ] && w=76; [ "$w" -lt 34 ] && w=34
   cw=$((w - 2)); TUI_CW="$cw"

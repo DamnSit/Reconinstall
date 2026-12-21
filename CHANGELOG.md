@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 — 2026-12-21
+
+- Device-report fix: TUI width now comes from the tty (tput cols),
+  not the COLUMNS env var, which goes stale under Termux pinch zoom
+  and made the wide manifest layout wrap into a mess. Detail card
+  only at 72+ columns; below that the compact list.
+
 ## 0.5.0 — 2026-12-21
 
 - TUI redesign as a cargo manifest: per-CLI glyphs, manifest header,
