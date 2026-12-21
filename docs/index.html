@@ -76,8 +76,11 @@ details .body code{color:var(--text)}
 footer{margin-top:60px;border-top:1px solid var(--line2);padding-top:22px;color:var(--dim);font-size:12.5px;
   display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
 @media (max-width:760px){
-  #hud-title{top:8%}
-  #ticker{bottom:132px}
+  #hud-title{top:7%}
+  #hud-title h1{font-size:42px}
+  #hud-title p{font-size:13px;max-width:34ch}
+  #ticker{bottom:158px;background:rgba(5,9,15,.72);padding:6px 10px;border-radius:8px}
+  .hint{display:none}
   .honest{grid-template-columns:1fr}
   summary .s{display:none}
   details .body{padding-left:6px}
@@ -210,7 +213,9 @@ function size(){
   W=cv.clientWidth;H=cv.clientHeight;
   cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
 }
-function crateSize(){return Math.max(64,Math.min(96,W/9))}
+function crateSize(){return W<760?Math.max(58,Math.min(76,W/5.2)):Math.max(64,Math.min(96,W/9))}
+function floorY(){return W<760?H-148:H-6}
+function gateTop(){return W<760?H*.36:H*.14}
 function drop(){
   const s=crateSize();
   crates=TOOLS.map((t,i)=>({
@@ -221,7 +226,7 @@ function drop(){
   }));
   say(`<span class="dim">$ recon yard · 10 crates inbound · throw them through the gate</span>`);
 }
-function gateX(){return W*.62}
+function gateX(){return W<760?W*.8:W*.62}
 function burst(x,y,color,n=26){
   for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=1+Math.random()*4.5;
     sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.5,life:1,color})}
@@ -243,7 +248,7 @@ function process(c){
   gateFlash=1;c.cool=40;
 }
 function step(){
-  const gx=gateX(),floor=H-6;
+  const gx=gateX(),floor=floorY();
   for(const c of crates){
     if(c!==drag){
       c.vy+=.42;c.x+=c.vx;c.y+=c.vy;c.rot+=c.vr;
@@ -256,7 +261,7 @@ function step(){
     }
     if(c.cool>0)c.cool--;
     const crossed=(c.prevX<gx&&c.x>=gx)||(c.prevX>gx&&c.x<=gx);
-    if(crossed&&c.cool===0&&Math.abs(c.vx)>1.2&&c.y>H*.18)process(c);
+    if(crossed&&c.cool===0&&Math.abs(c.vx)>1.2&&c.y>gateTop())process(c);
     c.prevX=c.x;
   }
   for(let i=0;i<crates.length;i++)for(let j=i+1;j<crates.length;j++){
@@ -285,8 +290,8 @@ function draw(now){
   if(shake>.4)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
   /* floor grid */
   ctx.strokeStyle="rgba(43,59,76,.35)";ctx.lineWidth=1;
-  for(let x=0;x<W;x+=56){ctx.beginPath();ctx.moveTo(x,H-6);ctx.lineTo(x-40,H);ctx.stroke()}
-  ctx.strokeStyle="rgba(83,229,190,.25)";ctx.beginPath();ctx.moveTo(0,H-6);ctx.lineTo(W,H-6);ctx.stroke();
+  for(let x=0;x<W;x+=56){ctx.beginPath();ctx.moveTo(x,floorY());ctx.lineTo(x-40,floorY()+6);ctx.stroke()}
+  ctx.strokeStyle="rgba(83,229,190,.25)";ctx.beginPath();ctx.moveTo(0,floorY());ctx.lineTo(W,floorY());ctx.stroke();
   /* gate */
   const gx=gateX(),pulse=.55+.45*Math.sin(now/420);
   const col=gateFlash<0?"255,120,120":poison?"246,195,104":"83,229,190";
@@ -294,14 +299,14 @@ function draw(now){
   grad.addColorStop(0,`rgba(${col},0)`);
   grad.addColorStop(.5,`rgba(${col},${.10+.14*pulse+Math.abs(gateFlash)*.25})`);
   grad.addColorStop(1,`rgba(${col},0)`);
-  ctx.fillStyle=grad;ctx.fillRect(gx-46,H*.14,92,H*.86);
+  ctx.fillStyle=grad;ctx.fillRect(gx-46,gateTop(),92,floorY()-gateTop());
   ctx.strokeStyle=`rgba(${col},${.5+.4*pulse})`;ctx.lineWidth=2;
   ctx.setLineDash([8,7]);ctx.lineDashOffset=-now/28;
-  ctx.beginPath();ctx.moveTo(gx,H*.14);ctx.lineTo(gx,H-6);ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.moveTo(gx,gateTop());ctx.lineTo(gx,floorY());ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle=`rgba(${col},.95)`;ctx.font="700 12px ui-monospace,monospace";ctx.textAlign="center";
-  ctx.fillText(poison?"⚠ LD_PRELOAD":"RECON GATE",gx,H*.14-12);
+  ctx.fillText(poison?"⚠ LD_PRELOAD":"RECON GATE",gx,gateTop()-12);
   ctx.font="11px ui-monospace,monospace";ctx.fillStyle="rgba(133,149,169,.9)";
-  ctx.fillText("patchelf · verify · symlink",gx,H*.14+16);
+  ctx.fillText("patchelf · verify · symlink",gx,gateTop()+16);
   /* crates */
   for(const c of crates){
     ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.rot);
