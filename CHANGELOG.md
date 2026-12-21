@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 — 2026-12-21
+
+- TUI renderer ported from DamnSit/Whatsapp-HD's approach: alternate
+  screen buffer, autowrap disabled (overflow clips instead of
+  wrapping into a mess at any zoom), truecolor palette (mint/blue/
+  muted on deep navy), diff-rendered lines. Restores terminal state
+  on exit and around actions.
+
 ## 0.5.2 — 2026-12-21
 
 - TUI width from `stty size` (tty ioctl) first, tput as fallback —
