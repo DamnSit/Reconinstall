@@ -49,7 +49,9 @@ a{color:var(--blue)}
   background:transparent;border:0;color:var(--text);text-align:left;padding:9px 8px;border-radius:8px;
   font-size:14.5px;min-height:44px;position:relative}
 .tool .idx{color:var(--dim);font-size:12px}
-.tool .g{color:var(--mint);text-align:center}
+.tool .g{color:var(--mint);text-align:center;display:flex;align-items:center;justify-content:center}
+.tool .g svg,.tool .g img{width:19px;height:19px;display:block}
+.st-name .g svg,.st-name .g img{width:38px;height:38px;display:inline-block;vertical-align:-6px}
 .tool .kind{color:var(--dim);font-size:11.5px}
 .tool .st{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;letter-spacing:.1em;color:var(--mint);opacity:0}
 .tool:hover{background:var(--panel2)}
@@ -232,8 +234,10 @@ footer{margin-top:64px;border-top:1px solid var(--line2);padding-top:22px;color:
   </footer>
 </main>
 
+<script src="icons.js"></script>
 <script>
 "use strict";
+const ICONS=window.RECON_ICONS||{};
 const TOOLS=[
  {name:"claude",g:"✳",kind:"glibc",pkg:"@anthropic-ai/claude-code",ver:"2.1.353",
   from:"/lib/ld-linux-aarch64.so.1",to:"$PREFIX/glibc/lib/ld-linux-aarch64.so.1",
@@ -325,7 +329,7 @@ TOOLS.forEach((t,i)=>{
   const b=document.createElement("button");
   b.className="tool";b.type="button";b.setAttribute("role","option");
   b.setAttribute("aria-selected",i===0?"true":"false");
-  b.innerHTML=`<span class="idx">${String(i+1).padStart(2,"0")}</span><span class="g">${t.g}</span><span>${t.name}</span><span class="kind">${t.kind}</span><span class="st">NATIVE ✓</span>`;
+  b.innerHTML=`<span class="idx">${String(i+1).padStart(2,"0")}</span><span class="g">${ICONS[t.name]||t.g}</span><span>${t.name}</span><span class="kind">${t.kind}</span><span class="st">NATIVE ✓</span>`;
   b.addEventListener("click",()=>{select(i);blip(660,.04)});
   toolsEl.appendChild(b);
 });
@@ -340,7 +344,7 @@ function select(i){
   sel=(i+TOOLS.length)%TOOLS.length;
   [...toolsEl.querySelectorAll(".tool")].forEach((el,j)=>el.setAttribute("aria-selected",j===sel?"true":"false"));
   const t=TOOLS[sel];
-  $("st-name").innerHTML=`<span class="g">${t.g}</span>${t.name}`;
+  $("st-name").innerHTML=`<span class="g">${ICONS[t.name]||t.g}</span>${t.name}`;
   $("st-sub").textContent=`${t.pkg} · ${t.kind} · device-verified ${t.ver}`;
   $("st-spec").innerHTML=
     `<span class="lab">INTERP</span><span class="bad">${t.from}</span> <span style="color:var(--dim)">-></span> <span class="ok">${t.to}</span>\n`+
