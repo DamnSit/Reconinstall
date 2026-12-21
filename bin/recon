@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.8.2"
+RECON_VERSION="0.9.0"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -120,7 +120,7 @@ pkg_version() { # pkg_version <npm-package> -> installed version or empty
 #   T_NODE    minimum Node.js major
 #   T_DESC    one-line description
 # Adding a future CLI = adding one case here. See docs/ADDING-A-TOOL.md.
-TOOL_NAMES="claude codex gemini qwen opencode antigravity"
+TOOL_NAMES="claude codex gemini qwen opencode antigravity devin"
 T_NAME=""; T_PKG=""; T_BIN=""; T_KIND=""; T_NODE=22; T_DESC=""
 
 load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
@@ -144,6 +144,9 @@ load_tool() { # load_tool <name|npm:pkg> [--bin x] [--kind k]
     opencode)
       T_PKG="opencode-ai"; T_BIN="opencode"; T_KIND="glibc"
       T_DESC="OpenCode (SST) — glibc binary patchelfed to Termux glibc" ;;
+    devin)
+      T_PKG="cli.devin.ai/install.sh"; T_BIN="devin"; T_KIND="musl"; T_NODE=0
+      T_DESC="Devin CLI (Cognition) — official static musl bundle, native" ;;
     npm:*)
       T_PKG="${1#npm:}"; T_BIN="${T_PKG##*/}"; T_KIND="js"
       T_DESC="generic npm CLI ($T_PKG)" ;;
@@ -655,6 +658,60 @@ install_antigravity() {
   ok "native launcher: $RECON_BIN_DIR/agy -> $dir/agy (Bionic build $version)"
 }
 
+# Devin CLI (Cognition): official installer is manifest + tarball from
+# static.devin.ai. Same flow here, but aria2 resumable download (86 MB
+# bundle) and the bundle kept whole (bin/ + libexec/ + share/), symlink
+# launcher to the real static musl binary. DNS literal byte-patched
+# like codex.
+install_devin() {
+  local work="$RECON_HOME/devin"
+  ensure_dirs; ensure_env_block
+  run mkdir -p "$work"
+  if [ "$DRY_RUN" = 1 ]; then info "[dry-run] devin official bundle -> $work"; return 0; fi
+  local target="aarch64-unknown-linux"
+  [ "$CPU" = x64 ] && target="x86_64-unknown-linux"
+  info "querying official release manifest ($target)"
+  local manifest version url sha
+  manifest="$(curl -fsSL --retry 3 "https://static.devin.ai/cli/current/manifest.json")" \
+    || die "could not fetch devin manifest"
+  version="$(echo "$manifest" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+  url="$(echo "$manifest" | grep -o "\"$target\"[[:space:]]*:[[:space:]]*{[^}]*}" | grep -o '"url"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/')"
+  sha="$(echo "$manifest" | grep -o "\"$target\"[[:space:]]*:[[:space:]]*{[^}]*}" | grep -o '"sha256"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/')"
+  [ -n "$url" ] && [ -n "$sha" ] || die "devin manifest parse failed"
+  info "downloading devin $version (resumable)"
+  local payload="$work/devin.tar.gz" attempt
+  have aria2c || pkg_install aria2 || true
+  for attempt in 1 2 3 4 5; do
+    if have aria2c; then
+      if aria2c -x 16 -s 16 -k 1M --continue=true --max-tries=3 \
+           --summary-interval=5 -d "$work" -o "devin.tar.gz" "$url"; then
+        break
+      fi
+    elif curl -fL -# -C - --retry 3 --retry-delay 2 -o "$payload" "$url"; then
+      break
+    fi
+    warn "download interrupted (attempt $attempt/5) — resuming"
+    [ "$attempt" = 5 ] && die "devin download failed after 5 attempts"
+    sleep 2
+  done
+  local actual
+  actual="$(sha256sum "$payload" | cut -d' ' -f1)"
+  if [ "$actual" != "$sha" ]; then
+    rm -f "$payload"
+    die "devin SHA256 mismatch — payload deleted, re-run: recon install devin"
+  fi
+  ok "SHA256 verified"
+  rm -rf "$work/extract" "$work/$version"; mkdir -p "$work/extract"
+  tar -xzf "$payload" -C "$work/extract" || die "devin tarball extract failed"
+  [ -x "$work/extract/bin/devin" ] || die "devin binary not found in tarball"
+  mv "$work/extract" "$work/$version"
+  rm -f "$payload"
+  patch_codex_dns "$work/$version/bin/devin"
+  rm -f "$RECON_BIN_DIR/devin"
+  ln -s "$work/$version/bin/devin" "$RECON_BIN_DIR/devin"
+  ok "native launcher: $RECON_BIN_DIR/devin -> $work/$version/bin/devin (static musl $version)"
+}
+
 install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
   local name="$1" want="${2:-latest}" prev=""
   shift 2 2>/dev/null || shift $#
@@ -666,6 +723,16 @@ install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
   prev="$(pkg_version "$T_PKG")"
   [ -n "$prev" ] && info "$T_NAME currently at $prev"
   ensure_base "$T_KIND" "$T_NODE"
+  if [ "$T_NAME" = devin ]; then
+    install_devin "$want" || return 1
+    if verify_tool; then
+      record_state
+      ok "devin installed and verified. Run: devin"
+      return 0
+    fi
+    err "devin installed but does not run. Run 'recon doctor' and open an issue with its output."
+    return 1
+  fi
   if [ "$T_NAME" = antigravity ]; then
     install_antigravity "$want" || return 1
     if verify_tool; then
@@ -704,6 +771,13 @@ install_tool() { # install_tool <name> [version] [--bin x] [--kind k]
 
 uninstall_tool() {
   load_tool "$1" || die "unknown tool: $1"
+  if [ "$1" = devin ]; then
+    run rm -f "$RECON_BIN_DIR/devin"
+    run rm -rf "$RECON_HOME/devin"
+    run rm -f "$RECON_HOME/state/devin"
+    ok "devin uninstalled (your config was left untouched)"
+    return 0
+  fi
   if [ "$1" = antigravity ]; then
     run rm -f "$RECON_BIN_DIR/agy"
     run rm -rf "$RECON_HOME/antigravity"
@@ -835,7 +909,7 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
   recon list                   supported CLIs
   recon status                 installation status of every CLI
   recon                        interactive terminal (arrows + enter)
-  recon install <tool...>      install (claude codex gemini qwen opencode antigravity all)
+  recon install <tool...>      install (claude codex gemini qwen opencode antigravity devin all)
   recon install npm:@scope/x   install any future npm CLI the same way
   recon update <tool...>       update to latest official release
   recon fix <tool...>          rewrite native launcher + verify (after pkg upgrade)
@@ -993,7 +1067,7 @@ TUI_TOOLS=($TOOL_NAMES)
 tui_glyph() {
   case "$1" in
     claude) echo "✳" ;; codex) echo "◆" ;; gemini) echo "✦" ;;
-    qwen) echo "●" ;; opencode) echo "▲" ;; antigravity) echo "⬢" ;;
+    qwen) echo "●" ;; opencode) echo "▲" ;; antigravity) echo "⬢" ;; devin) echo "◈" ;;
     *) echo "·" ;;
   esac
 }
@@ -1005,6 +1079,7 @@ tui_bridge() {
     qwen) echo "node bundle, shebang fixed" ;;
     opencode) echo "glibc binary, patchelfed" ;;
     antigravity) echo "official bionic build" ;;
+    devin) echo "static musl, DNS patched" ;;
     *) echo "$T_KIND" ;;
   esac
 }
@@ -1263,6 +1338,7 @@ const TOOLS = [
   ["qwen", "●", "qwen", "@qwen-code/qwen-code", "js", "node bundle, shebang fixed"],
   ["opencode", "▲", "opencode", "opencode-ai", "glibc", "glibc binary, patchelfed"],
   ["antigravity", "⬢", "agy", "antigravity.google/cli", "bionic", "official bionic build"],
+  ["devin", "◈", "devin", "cli.devin.ai/install.sh", "musl", "static musl, DNS patched"],
 ];
 const C = { text:"220;230;240", muted:"133;149;169", border:"43;59;76",
   mint:"83;229;190", blue:"117;181;255", warn:"246;195;104", bad:"255;120;120" };
@@ -1301,7 +1377,9 @@ const newer = (a, b) => { // is a strictly newer than b (x.y.z)?
 async function checkLatest() {
   await Promise.all(TOOLS.map(async ([name,, ,pkg]) => {
     try {
-      const url = name === "antigravity"
+      const url = name === "devin"
+        ? "https://static.devin.ai/cli/current/manifest.json"
+        : name === "antigravity"
         ? "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
         : `https://registry.npmjs.org/${pkg}/latest`;
       const r = await fetch(url, {signal: AbortSignal.timeout(8000)});
@@ -1528,6 +1606,7 @@ main() {
           if [ "$cmd" = fix ]; then
             ensure_base "$T_KIND" "$T_NODE"
             if [ "$t" = antigravity ]; then install_antigravity latest
+            elif [ "$t" = devin ]; then install_devin latest
             else ensure_platform_binary; write_wrapper; fi
             if ! verify_tool; then
               if [ "$T_KIND" = glibc ]; then

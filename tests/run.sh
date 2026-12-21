@@ -112,8 +112,12 @@ case " $* " in
     ;;
   *example.invalid/agy.tar.gz*)
     cp "$HOME/agy-fake.tar.gz" "$out" ;;
-  *dev.meta.ai/install.sh*)
-    printf '#!/usr/bin/env bash\nmkdir -p "$MUSE_INSTALL_DIR"\nprintf "#!/usr/bin/env bash\\necho Muse 1.0.0\\n" > "$MUSE_INSTALL_DIR/muse"\nchmod +x "$MUSE_INSTALL_DIR/muse"\n' > "$out" ;;
+  *static.devin.ai/cli/current/manifest.json*)
+    d="$(mktemp -d)"; mkdir -p "$d/bin"; printf '#!/usr/bin/env bash\necho "devin 3000.0.0"\n' > "$d/bin/devin"; chmod +x "$d/bin/devin"
+    tar -czf "$HOME/devin-fake.tar.gz" -C "$d" bin
+    sha="$(sha256sum "$HOME/devin-fake.tar.gz" | cut -d' ' -f1)"
+    printf '{"version":"3000.0.0","platforms":{"aarch64-unknown-linux":{"url":"https://example.invalid/devin.tar.gz","sha256":"%s"},"x86_64-unknown-linux":{"url":"https://example.invalid/devin.tar.gz","sha256":"%s"}}}\n' "$sha" "$sha"
+    ;;
   *) [ -n "$out" ] && : > "$out" ;;
 esac
 exit 0
@@ -130,7 +134,10 @@ for a in "$@"; do
   [ "$prev" = "-o" ] && out="$a"
   prev="$a"
 done
-cp "$HOME/agy-fake.tar.gz" "$dir/$out"
+case "$out" in
+  devin.tar.gz) cp "$HOME/devin-fake.tar.gz" "$dir/$out" ;;
+  *) cp "$HOME/agy-fake.tar.gz" "$dir/$out" ;;
+esac
 EOS
 chmod +x "$STUB/aria2c"
 # grun/proot stubs also on PATH once "installed" into $PREFIX/bin
@@ -146,6 +153,7 @@ t "list shows gemini" contains "$OUT" "@google/gemini-cli"
 t "list shows qwen"   contains "$OUT" "@qwen-code/qwen-code"
 t "list shows opencode" contains "$OUT" "opencode-ai"
 t "list shows antigravity" contains "$OUT" "antigravity"
+t "list shows devin" contains "$OUT" "devin"
 OUT="$(bash "$RECON" version)"
 t "version" contains "$OUT" "reconinstall"
 
@@ -196,6 +204,12 @@ OUT="$(bash "$RECON" install antigravity 2>&1)"; RC=$?
 t "install antigravity rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
 t "agy native symlink launcher" test -L "$PREFIX/bin/agy"
 t "agy --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/agy"
+
+# --- devin ------------------------------------------------------------------
+OUT="$(bash "$RECON" install devin 2>&1)"; RC=$?
+t "install devin rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
+t "devin native symlink launcher" test -L "$PREFIX/bin/devin"
+t "devin --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/devin"
 
 # --- generic future CLI ------------------------------------------------------
 OUT="$(bash "$RECON" install npm:@acme/future-cli 2>&1)"; RC=$?

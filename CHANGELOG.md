@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 — 2026-12-21
+
+- Added Devin CLI (Cognition) as seventh registry CLI: official
+  manifest + tarball flow from static.devin.ai (version 3000.17.27 at
+  add time), SHA256 verified, aria2 resumable download, bundle kept
+  whole (bin/ + libexec/ + share/) under ~/.reconinstall/devin,
+  static musl binary with DNS literal byte-patched like codex,
+  symlink launcher, TUI row + upstream badge. Device test pending.
+
 ## 0.8.2 — 2026-12-21
 
 - Removed Muse Code from the registry. Device-verified on an
