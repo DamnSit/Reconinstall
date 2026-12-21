@@ -7,78 +7,62 @@
 <meta name="description" content="Official AI CLIs, native in Termux.">
 <style>
 :root{
-  --bg:#080a09;--ink:#eef3ef;--muted:#8fa096;--dim:#546155;--line:#1e2a22;--mint:#53e5be;
+  --ink:#eef4f1;--muted:rgba(238,244,241,.72);--dim:rgba(238,244,241,.45);
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(900px 620px at 50% 18%,#122019,var(--bg) 68%);
-  color:var(--ink);font-family:var(--sans);min-height:100svh;display:flex;flex-direction:column;
-  overflow-x:hidden}
+body{margin:0;background:#04100c;color:var(--ink);font-family:var(--sans);
+  min-height:100svh;display:flex;flex-direction:column;overflow-x:hidden}
+#fluid{position:fixed;inset:0;width:100%;height:100%;z-index:0;touch-action:none}
+.shade{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(90% 70% at 50% 42%,transparent 40%,rgba(2,8,6,.55) 100%)}
 a{color:inherit}
 button{cursor:pointer;font:inherit}
-:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+:focus-visible{outline:2px solid #53e5be;outline-offset:3px}
+header,main,footer{position:relative;z-index:2}
 header{display:flex;justify-content:space-between;padding:22px 26px;
   font-family:var(--mono);font-size:12px;letter-spacing:.16em;color:var(--muted)}
-header a{text-decoration:none}
+header a{text-decoration:none;pointer-events:auto}
 main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  padding:8px 22px 26px;text-align:center}
-h1{margin:0;font-size:clamp(38px,7.5vw,76px);font-weight:800;letter-spacing:-.035em;line-height:1}
-h1 .m{color:var(--mint)}
-.sub{margin:14px 0 0;color:var(--muted);font-size:15px}
-#hold{position:relative;margin-top:44px;width:196px;height:196px;border-radius:50%;
-  border:1px solid var(--line);background:radial-gradient(circle at 50% 38%,#16241c,#0b110d 72%);
-  color:var(--ink);font-weight:800;font-size:17px;letter-spacing:.02em;
-  -webkit-tap-highlight-color:transparent;touch-action:none;user-select:none;-webkit-user-select:none;
-  transition:transform .18s ease;box-shadow:0 24px 60px rgba(0,0,0,.55)}
-#hold:active{transform:scale(.965)}
-#hold svg{position:absolute;inset:-7px;width:210px;height:210px;transform:rotate(-90deg)}
-#ring{fill:none;stroke:var(--mint);stroke-width:5;stroke-linecap:round;
-  stroke-dasharray:628;stroke-dashoffset:628}
-#hold .big{display:block;font-size:40px;font-weight:900;letter-spacing:-.03em}
-#hold .small{display:block;margin-top:4px;font-family:var(--mono);font-size:11px;
-  letter-spacing:.18em;color:var(--muted);font-weight:600}
-#shelf{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:42px;min-height:64px}
-.chip{width:58px;height:58px;border-radius:16px;border:1px solid var(--line);
-  display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.02);
-  opacity:.16;filter:grayscale(1);transform:scale(.86)}
-.chip svg,.chip img{width:34px;height:34px;display:block}
-.chip.on{opacity:1;filter:none;border-color:rgba(83,229,190,.55);
-  animation:pop .5s cubic-bezier(.2,2.4,.4,1) forwards}
-@keyframes pop{0%{transform:scale(.6) translateY(14px)}100%{transform:scale(1) translateY(0)}}
-#status{margin-top:22px;font-family:var(--mono);font-size:13px;color:var(--muted);min-height:20px}
-#status b{color:var(--mint)}
-.install{margin-top:30px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:760px}
-.cmd{flex:1 1 380px;font-family:var(--mono);font-size:12.5px;border:1px solid var(--line);
-  border-radius:12px;padding:15px 16px;overflow-x:auto;white-space:nowrap;color:var(--muted);
-  background:rgba(0,0,0,.3);text-align:left}
-.cmd .p{color:var(--mint)}
-.copy{background:var(--mint);color:#06231a;border:0;border-radius:12px;padding:15px 26px;
-  font-weight:800;font-size:14px;min-height:50px}
+  text-align:center;padding:10px 22px 30px;pointer-events:none}
+h1{margin:0;font-size:clamp(46px,9.5vw,104px);font-weight:800;letter-spacing:-.04em;line-height:.96;
+  text-shadow:0 6px 50px rgba(0,0,0,.45)}
+h1 .thin{display:block;font-weight:250;color:var(--muted)}
+.sub{margin:20px 0 0;color:var(--muted);font-size:16px;text-shadow:0 2px 20px rgba(0,0,0,.6)}
+#icons{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:42px;pointer-events:auto}
+.ic{width:62px;height:62px;border-radius:18px;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  transition:transform .35s cubic-bezier(.2,1.6,.4,1),background .25s ease;text-decoration:none}
+.ic:hover{transform:translateY(-8px) scale(1.08);background:rgba(255,255,255,.14)}
+.ic svg,.ic img{width:36px;height:36px;display:block;filter:drop-shadow(0 4px 14px rgba(0,0,0,.4))}
+.install{margin-top:40px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;
+  width:100%;max-width:780px;pointer-events:auto}
+.cmd{flex:1 1 380px;font-family:var(--mono);font-size:12.5px;text-align:left;
+  border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:16px 17px;
+  overflow-x:auto;white-space:nowrap;color:var(--ink);
+  background:rgba(4,16,12,.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.cmd .p{color:#53e5be}
+.copy{background:var(--ink);color:#06231a;border:0;border-radius:14px;padding:16px 28px;
+  font-weight:800;font-size:14px;min-height:52px}
 .copy:active{transform:translateY(1px)}
 footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
   padding:20px 26px;font-family:var(--mono);font-size:12px;color:var(--dim)}
-footer a{color:var(--muted);text-decoration:none}
-.spark{position:fixed;width:7px;height:7px;border-radius:2px;pointer-events:none;z-index:5}
-@media (prefers-reduced-motion:reduce){.chip.on{animation:none}#hold{transition:none}}
+footer a{color:var(--muted);text-decoration:none;pointer-events:auto}
+@media (max-width:560px){.ic{width:54px;height:54px}.ic svg,.ic img{width:31px;height:31px}}
 </style>
 </head>
 <body>
+<canvas id="fluid" aria-hidden="true"></canvas>
+<div class="shade" aria-hidden="true"></div>
+
 <header><span>RECONINSTALL</span><a href="https://github.com/DamnSit/Reconinstall">GITHUB ↗</a></header>
 
 <main>
-  <h1>Hold it.<br><span class="m">They install.</span></h1>
-  <p class="sub">Ten official AI CLIs, native in Termux.</p>
-
-  <button id="hold" type="button" aria-label="Press and hold to install all ten CLIs">
-    <svg viewBox="0 0 210 210" aria-hidden="true"><circle id="ring" cx="105" cy="105" r="100"></circle></svg>
-    <span class="big" id="pct">0%</span>
-    <span class="small" id="hold-label">HOLD TO INSTALL</span>
-  </button>
-
-  <div id="shelf" aria-label="Installed CLIs"></div>
-  <div id="status">0 / 10 native</div>
-
+  <h1>Native,<span class="thin">by nature.</span></h1>
+  <p class="sub">Ten official AI CLIs, running native in Termux.</p>
+  <nav id="icons" aria-label="Registry"></nav>
   <div class="install">
     <div class="cmd"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash</div>
     <button class="copy" id="copy-btn" type="button">Copy</button>
@@ -95,89 +79,109 @@ footer a{color:var(--muted);text-decoration:none}
 "use strict";
 const TOOLS=["claude","codex","gemini","qwen","opencode","agy","devin","crush","amp","droid"];
 const ICONS=window.RECON_ICONS||{};
-const shelf=document.getElementById("shelf");
-const chips=TOOLS.map(name=>{
-  const d=document.createElement("div");
-  d.className="chip";d.title=name;d.innerHTML=ICONS[name]||"";
-  shelf.appendChild(d);return d;
+const nav=document.getElementById("icons");
+TOOLS.forEach(name=>{
+  const a=document.createElement("a");
+  a.className="ic";a.href="https://github.com/DamnSit/Reconinstall";a.title=name;
+  a.setAttribute("aria-label",name);
+  a.innerHTML=ICONS[name]||"";
+  nav.appendChild(a);
 });
-let AC=null;
-function tone(f,d=.09,type="sine",g=.045){
-  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
-    const o=AC.createOscillator(),v=AC.createGain();
-    o.type=type;o.frequency.value=f;v.gain.value=g;
-    v.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);
-    o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}
-}
-const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
-const hold=document.getElementById("hold"),ring=document.getElementById("ring"),
-      pct=document.getElementById("pct"),label=document.getElementById("hold-label"),
-      status=document.getElementById("status");
-let progress=0,holding=false,done=false,last=0,raf=null;
-const CIRC=628;
-function sparks(){
-  const r=hold.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
-  const colors=["#53e5be","#75b5ff","#f6c368","#b79cff","#eef3ef"];
-  for(let i=0;i<70;i++){
-    const s=document.createElement("div");s.className="spark";
-    s.style.background=colors[i%colors.length];
-    s.style.left=cx+"px";s.style.top=cy+"px";
-    document.body.appendChild(s);
-    const a=Math.random()*Math.PI*2,v=90+Math.random()*260;
-    s.animate([
-      {transform:"translate(0,0) rotate(0deg)",opacity:1},
-      {transform:`translate(${Math.cos(a)*v}px,${Math.sin(a)*v+190}px) rotate(${Math.random()*540-270}deg)`,opacity:0}
-    ],{duration:950+Math.random()*650,easing:"cubic-bezier(.15,.8,.3,1)"}).onfinish=()=>s.remove();
-  }
-}
-function render(){
-  ring.style.strokeDashoffset=String(CIRC*(1-progress));
-  pct.textContent=Math.round(progress*100)+"%";
-  const n=Math.floor(progress*10.0001);
-  chips.forEach((c,i)=>{
-    const on=i<n;
-    if(on&&!c.classList.contains("on")){
-      c.classList.add("on");
-      tone(520*Math.pow(1.122,i),.12,"sine",.05);buzz(18);
-      status.innerHTML=`<b>✓ ${TOOLS[i]}</b> native · ${i+1} / 10`;
-    }
-    if(!on)c.classList.remove("on");
-  });
-  if(progress>=1&&!done){
-    done=true;label.textContent="10 / 10 NATIVE";
-    status.innerHTML="<b>✓ all ten native.</b> no proot, no wrapper.";
-    sparks();buzz([30,50,30,50,90]);
-    tone(784,.16);setTimeout(()=>tone(988,.16),110);setTimeout(()=>tone(1319,.24),220);
-  }
-  if(progress<1&&done){done=false;label.textContent="HOLD TO INSTALL"}
-}
-function loop(now){
-  const dt=Math.min(50,now-last);last=now;
-  if(holding)progress=Math.min(1,progress+dt/2600);
-  else if(progress<1)progress=Math.max(0,progress-dt/9000);
-  render();
-  raf=requestAnimationFrame(loop);
-}
-function startHold(e){
-  e.preventDefault();holding=true;last=performance.now();
-  if(!raf)raf=requestAnimationFrame(loop);
-  tone(330,.07,"triangle",.03);
-}
-function endHold(){holding=false}
-hold.addEventListener("pointerdown",startHold);
-addEventListener("pointerup",endHold);
-addEventListener("pointercancel",endHold);
-hold.addEventListener("keydown",e=>{
-  if((e.key===" "||e.key==="Enter")&&!e.repeat)startHold(e);
-});
-hold.addEventListener("keyup",endHold);
-render();
 document.getElementById("copy-btn").addEventListener("click",async e=>{
   try{await navigator.clipboard.writeText("curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash");
-    e.target.textContent="Copied ✓";tone(990,.08);}
+    e.target.textContent="Copied ✓";}
   catch(err){e.target.textContent="Select it";}
   setTimeout(()=>e.target.textContent="Copy",2000);
 });
+
+/* Fluid field: domain-warped fbm. The pointer is a heat source;
+   moving it stirs the medium, leaving it lets it settle. */
+const cv=document.getElementById("fluid");
+const gl=cv.getContext("webgl",{antialias:false,alpha:false});
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(gl){
+  const vs=`attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
+  const fs=`
+  precision highp float;
+  uniform vec2 R;uniform float T;uniform vec2 M;uniform float A;
+  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float noise(vec2 p){
+    vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+               mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+  }
+  float fbm(vec2 p){
+    float v=0.,a=.55;
+    for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(17.3,9.1);a*=.52;}
+    return v;
+  }
+  void main(){
+    vec2 uv=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);
+    vec2 m=(M*2.-R)/min(R.x,R.y);
+    float d=length(uv-m);
+    float stir=A*exp(-d*d*2.6);
+    vec2 p=uv*1.35;
+    float t=T*.045;
+    vec2 q=vec2(fbm(p+t),fbm(p+vec2(5.2,1.3)-t));
+    vec2 r=vec2(fbm(p+2.4*q+vec2(1.7,9.2)+t*.7+stir*1.6),
+                fbm(p+2.4*q+vec2(8.3,2.8)-t*.6-stir*1.2));
+    float f=fbm(p+2.6*r);
+    vec3 deep=vec3(.012,.05,.04);
+    vec3 teal=vec3(.02,.32,.26);
+    vec3 mint=vec3(.33,.90,.75);
+    vec3 blue=vec3(.10,.28,.48);
+    vec3 col=mix(deep,teal,smoothstep(.25,.75,f));
+    col=mix(col,blue,smoothstep(.45,.95,length(q)));
+    col=mix(col,mint,pow(smoothstep(.55,1.05,f),2.2)*.75);
+    col+=mint*stir*.28;
+    float vig=1.-.38*dot(uv*.62,uv*.62);
+    gl_FragColor=vec4(col*vig,1.);
+  }`;
+  function sh(type,src){
+    const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s;
+  }
+  const prog=gl.createProgram();
+  gl.attachShader(prog,sh(gl.VERTEX_SHADER,vs));
+  gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(prog);gl.useProgram(prog);
+  const buf=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const loc=gl.getAttribLocation(prog,"p");
+  gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  const uR=gl.getUniformLocation(prog,"R"),uT=gl.getUniformLocation(prog,"T"),
+        uM=gl.getUniformLocation(prog,"M"),uA=gl.getUniformLocation(prog,"A");
+  let mx=innerWidth/2,my=innerHeight/2,tx=mx,ty=my,amp=0,tamp=0;
+  function size(){
+    const s=Math.min(1.25,devicePixelRatio||1)*.72;
+    cv.width=innerWidth*s;cv.height=innerHeight*s;
+    gl.viewport(0,0,cv.width,cv.height);
+  }
+  size();addEventListener("resize",size);
+  addEventListener("pointermove",e=>{
+    tx=e.clientX;ty=innerHeight-e.clientY;tamp=1;
+  },{passive:true});
+  addEventListener("pointerdown",e=>{
+    tx=e.clientX;ty=innerHeight-e.clientY;tamp=1.6;
+  },{passive:true});
+  let raf=null;
+  function frame(now){
+    mx+=(tx-mx)*.045;my+=(ty-my)*.045;
+    tamp*=.965;amp+=(tamp-amp)*.05;
+    const s=cv.width/innerWidth;
+    gl.uniform2f(uR,cv.width,cv.height);
+    gl.uniform1f(uT,reduced?40:now/1000);
+    gl.uniform2f(uM,mx*s,my*s);
+    gl.uniform1f(uA,amp);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    if(!reduced)raf=requestAnimationFrame(frame);
+  }
+  raf=requestAnimationFrame(frame);
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden){cancelAnimationFrame(raf);raf=null}
+    else if(!raf&&!reduced)raf=requestAnimationFrame(frame);
+  });
+}
 </script>
 </body>
 </html>
