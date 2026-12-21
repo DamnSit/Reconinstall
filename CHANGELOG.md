@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — 2026-12-21
+
+- TUI redesign: framed panel with rounded borders, 256-color palette,
+  highlighted selection bar, colored state marks, installed-progress
+  bar, codex-daemon indicator, and key chips. Width-adaptive (compact
+  under 64 columns), state cached between keypresses, `r` refreshes.
+  Still pure bash + ANSI, no dependencies.
+
 ## 0.3.2 — 2026-12-20
 
 - Failure isolation: each tool in `recon install all` (and each TUI
