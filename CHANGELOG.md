@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.4 — 2026-12-21
+
+- TUI toolState version probe drops LD_PRELOAD for glibc tools; amp
+  showed [ MISSING ] in the TUI while `recon status` said installed.
+
 ## 0.11.3 — 2026-12-21
 
 - Status/list/TUI version probes drop LD_PRELOAD like verify does, so

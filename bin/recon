@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.11.3"
+RECON_VERSION="0.11.4"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1518,12 +1518,15 @@ const clip = (t, n) => { let r="", c=0;
     for (const ch of tok) { if (c>=n) return r; r+=ch; c++; } }
   return r; };
 
-function toolState([name,,bin,pkg]) {
+function toolState([name,,bin,pkg,kind]) {
   let ver = "";
   try { ver = JSON.parse(readFileSync(join(PREFIX,"lib","node_modules",pkg,"package.json"),"utf8")).version || ""; } catch {}
   const dest = join(PREFIX,"bin",bin);
   if (!ver && existsSync(dest)) {
-    const r = spawnSync(dest, ["--version"], {encoding:"utf8", timeout:5000});
+    // glibc binaries die under Termux's Bionic LD_PRELOAD (PROBLEMS #12)
+    const env = {...process.env};
+    if (kind === "glibc") delete env.LD_PRELOAD;
+    const r = spawnSync(dest, ["--version"], {encoding:"utf8", timeout:5000, env});
     ver = ((r.stdout||"")+(r.stderr||"")).match(/\d+\.\d+\.\d+/)?.[0] || "";
   }
   let mark = "✗";
