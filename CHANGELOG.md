@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.2 — 2026-12-21
+
+- Move the ld-linux DT_NEEDED removal into write_wrapper: `recon fix`
+  re-patchelfes in place and never ran the install_amp copy, so amp
+  kept falling back to grun on device.
+
 ## 0.10.1 — 2026-12-21
 
 - Amp device fix: binary lists ld-linux-aarch64.so.1 as DT_NEEDED, so
