@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 — 2026-12-21
+
+- Device-report fix (ZeroTermux): alternate screen alone left old
+  terminal content bleeding through the TUI. Now paints the full
+  terminal height with the base background every frame, diffed per
+  line, exactly like Whatsapp-HD's renderer.
+
 ## 0.6.0 — 2026-12-21
 
 - TUI renderer ported from DamnSit/Whatsapp-HD's approach: alternate

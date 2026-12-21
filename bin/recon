@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.6.0"
+RECON_VERSION="0.6.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1062,12 +1062,12 @@ tui_draw() { # tui_draw <selected-index> <message> — diff-rendered, no flicker
   if [ -z "$msg" ] && [ "${#TUI_PREV[@]}" -gt 0 ] && [ "$TUI_LAST_SEL" -ge 0 ] \
      && [ "$sel" != "$TUI_LAST_SEL" ]; then
     if [ "$TUI_COMPACT" = 1 ]; then
-      printf '\033[%d;1H%s\033[K' $((TUI_LAST_SEL+4)) "$(tui_row_line "$TUI_LAST_SEL" 0)"
-      printf '\033[%d;1H%s\033[K' $((sel+4)) "$(tui_row_line "$sel" 1)"
+      printf '\033[%d;1H\033[48;2;10;16;24m%s\033[K\033[0m' $((TUI_LAST_SEL+4)) "$(tui_row_line "$TUI_LAST_SEL" 0)"
+      printf '\033[%d;1H\033[48;2;10;16;24m%s\033[K\033[0m' $((sel+4)) "$(tui_row_line "$sel" 1)"
     else
       tui_detail $((TUI_CW - 33)) "$sel"
       for i in 0 1 2 3 4 5; do
-        printf '\033[%d;1H%s\033[K' $((i+4)) "$(tui_row_line "$i" "$([ "$i" = "$sel" ] && echo 1 || echo 0)")"
+        printf '\033[%d;1H\033[48;2;10;16;24m%s\033[K\033[0m' $((i+4)) "$(tui_row_line "$i" "$([ "$i" = "$sel" ] && echo 1 || echo 0)")"
       done
     fi
     TUI_LAST_SEL="$sel"
@@ -1145,10 +1145,16 @@ tui_draw() { # tui_draw <selected-index> <message> — diff-rendered, no flicker
     printf -v line '  %s%s%s' "$C_OK" "$msg" "$C_RST"; FRAME+=("$line")
   fi
   if [ "${#TUI_PREV[@]}" = 0 ]; then printf '\033[H\033[2J'; fi
+  # Paint the whole terminal height with the base background, like
+  # Whatsapp-HD's renderer: alternate-screen alone leaves old content
+  # bleeding through on ZeroTermux.
+  local rows; rows="$(stty size 2>/dev/null | awk '{print $1}')"
+  [ -n "$rows" ] && [ "$rows" -gt 0 ] 2>/dev/null || rows=24
+  while [ "${#FRAME[@]}" -lt "$rows" ]; do FRAME+=(""); done
   local n=${#FRAME[@]} j
   for ((j=0; j<n; j++)); do
     if [ "${FRAME[$j]}" != "${TUI_PREV[$j]:-}" ]; then
-      printf '\033[%d;1H%s\033[K' $((j+1)) "${FRAME[$j]}"
+      printf '\033[%d;1H\033[48;2;10;16;24m%s\033[K\033[0m' $((j+1)) "${FRAME[$j]}"
     fi
   done
   if [ "${#TUI_PREV[@]}" -gt "$n" ]; then
