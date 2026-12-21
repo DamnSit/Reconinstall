@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.4
+
+- TUI actions run on the normal screen with inherited stdio instead of piping through the log panel: a long pkg/dpkg install inside the panel got the TUI killed mid-unpack on device, leaving dpkg interrupted. Press enter to return to the TUI.
+
 ## 0.13.3
 
 - README quickstart installs `reconinstall@latest`; npm page refresh.

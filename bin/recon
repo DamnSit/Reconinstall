@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.13.3"
+RECON_VERSION="0.13.4"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1761,26 +1761,18 @@ function stop() {
   out.write("\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l");
 }
 function action(args, doneMsg) {
-  logLines = []; logTitle = args.join(" ").toUpperCase(); logDone = false;
-  draw();
-  const child = spawn(RECON, args, {env: process.env});
-  const push = (chunk) => {
-    const text = chunk.toString().replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/\r/g, "\n");
-    for (const part of text.split("\n")) {
-      if (part.trim()) logLines.push(part);
-    }
-    if (logLines.length > 400) logLines = logLines.slice(-400);
-    draw();
-  };
-  child.stdout.on("data", push);
-  child.stderr.on("data", push);
-  child.on("close", (code) => {
-    logLines.push(code === 0 ? "✓ exit 0" : `✗ exit ${code}`);
-    logDone = true;
-    states = TOOLS.map(toolState); refreshDaemon(); msg = doneMsg; checkLatest();
-    draw();
-  });
-  child.on("error", (e) => { logLines.push(String(e)); logDone = true; draw(); });
+  // Run actions on the normal screen with inherited stdio. Piping a long
+  // pkg/dpkg install through the TUI log panel got the whole TUI killed
+  // mid-unpack on device (prompt returned, frame left behind, dpkg
+  // interrupted); a plain terminal child survives and shows full output.
+  stop();
+  out.write(`\nRECON ▸ ${args.join(" ").toUpperCase()}\n\n`);
+  const r = spawnSync(RECON, args, {env: process.env, stdio: "inherit"});
+  out.write(r.status === 0 ? "\n✓ done — press enter to return\n" : `\n✗ exit ${r.status} — press enter to return\n`);
+  states = TOOLS.map(toolState); refreshDaemon(); msg = doneMsg; checkLatest();
+  logLines = null; logDone = false;
+  inp.setRawMode(false); inp.resume();
+  inp.once("data", () => { inp.pause(); start(); });
 }
 inp.on("data", (buf) => {
   if (!started) return;
