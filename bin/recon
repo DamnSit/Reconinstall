@@ -1026,9 +1026,9 @@ tui_draw() { # tui_draw <selected-index> <message>
     bar_filled=$(( installed * 8 / total ))
     bar="$(tui_repeat "$bar_filled" '█')$(tui_repeat $((8-bar_filled)) '░')"
     if pid="$(codex_daemon_pid)"; then
-      printf ' %s│%s  %s%s%s %s%d/%d%s  %s●%s daemon%*s%s│%s\n' "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" "$C_OK" "$C_RST" $((cw - 23)) "" "$C_DIM" "$C_RST"
+      printf ' %s│%s  %s%s%s %s%d/%d%s  %s●%s daemon%*s%s│%s\n' "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" "$C_OK" "$C_RST" $((cw - 24)) "" "$C_DIM" "$C_RST"
     else
-      printf ' %s│%s  %s%s%s %s%d/%d%s  %s○%s daemon%*s%s│%s\n' "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" "$C_DIM" "$C_RST" $((cw - 23)) "" "$C_DIM" "$C_RST"
+      printf ' %s│%s  %s%s%s %s%d/%d%s  %s○%s daemon%*s%s│%s\n' "$C_DIM" "$C_RST" "$C_ACC" "$bar" "$C_RST" "$C_DIM" "$installed" "$total" "$C_RST" "$C_DIM" "$C_RST" $((cw - 24)) "" "$C_DIM" "$C_RST"
     fi
   elif pid="$(codex_daemon_pid)"; then
     plain="  $bar $installed/$total installed   ● codex daemon running"
