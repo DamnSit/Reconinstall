@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0 — 2026-12-21
+
+- OpenCode moves to the 2.x line: npm opencode-ai latest is still
+  1.19.6, so recon now installs the official GitHub release tarball
+  (v2.6.6 at switch time, glibc arm64, SHA256SUMS-verified, aria2
+  resumable), patchelfed native like amp; old npm 1.x packages are
+  removed. TUI latest-check follows GitHub releases for opencode.
+  Crush faccessat2 patch device-verified interactive ("nice jalan").
+
 ## 0.11.5 — 2026-12-21
 
 - Crush interactive startup died SIGSYS: Go os/exec.LookPath calls

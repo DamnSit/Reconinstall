@@ -119,6 +119,16 @@ case " $* " in
     ;;
   *example.invalid/agy.tar.gz*)
     cp "$HOME/agy-fake.tar.gz" "$out" ;;
+  *api.github.com/repos/anomalyco/opencode/releases/latest*)
+    d="$(mktemp -d)"; printf '#!/usr/bin/env bash\necho "2.0.0"\n' > "$d/opencode"; chmod +x "$d/opencode"
+    tar -czf "$HOME/opencode-fake.tar.gz" -C "$d" opencode
+    printf '{"tag_name":"v2.0.0"}\n' ;;
+  *SHA256SUMS*)
+    printf '%s  opencode-linux-arm64.tar.gz\n%s  opencode-linux-x64.tar.gz\n' \
+      "$(sha256sum "$HOME/opencode-fake.tar.gz" | cut -d' ' -f1)" \
+      "$(sha256sum "$HOME/opencode-fake.tar.gz" | cut -d' ' -f1)" ;;
+  *opencode-linux-*.tar.gz*)
+    cp "$HOME/opencode-fake.tar.gz" "$out" ;;
   *registry.npmjs.org/@charmland/crush/latest*)
     d="$(mktemp -d)"; mkdir -p "$d/crush_1.0.0_Linux_arm64"
     printf '#!/usr/bin/env bash\necho "crush 1.0.0"\n' > "$d/crush_1.0.0_Linux_arm64/crush"; chmod +x "$d/crush_1.0.0_Linux_arm64/crush"
@@ -156,6 +166,7 @@ case "$out" in
   devin.tar.gz) cp "$HOME/devin-fake.tar.gz" "$dir/$out" ;;
   crush.tar.gz) cp "$HOME/crush-fake.tar.gz" "$dir/$out" ;;
   amp.gz) cp "$HOME/amp-fake.gz" "$dir/$out" ;;
+  opencode-linux-*.tar.gz) cp "$HOME/opencode-fake.tar.gz" "$dir/$out" ;;
   *) cp "$HOME/agy-fake.tar.gz" "$dir/$out" ;;
 esac
 EOS
@@ -171,7 +182,7 @@ t "list shows claude" contains "$OUT" "claude"
 t "list shows codex"  contains "$OUT" "@openai/codex"
 t "list shows gemini" contains "$OUT" "@google/gemini-cli"
 t "list shows qwen"   contains "$OUT" "@qwen-code/qwen-code"
-t "list shows opencode" contains "$OUT" "opencode-ai"
+t "list shows opencode" contains "$OUT" "anomalyco/opencode"
 t "list shows antigravity" contains "$OUT" "antigravity"
 t "list shows devin" contains "$OUT" "devin"
 OUT="$(bash "$RECON" version)"
