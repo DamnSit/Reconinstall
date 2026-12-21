@@ -7,74 +7,77 @@
 <meta name="description" content="Official AI CLIs, native in Termux.">
 <style>
 :root{
-  --bg:#0c0d0f;--ink:#f0f1f2;--muted:#8d9299;--dim:#565c63;--line:#202329;
+  --bg:#080a09;--ink:#eef3ef;--muted:#8fa096;--dim:#546155;--line:#1e2a22;--mint:#53e5be;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
-  min-height:100svh;display:flex;flex-direction:column}
+body{margin:0;background:radial-gradient(900px 620px at 50% 18%,#122019,var(--bg) 68%);
+  color:var(--ink);font-family:var(--sans);min-height:100svh;display:flex;flex-direction:column;
+  overflow-x:hidden}
 a{color:inherit}
 button{cursor:pointer;font:inherit}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
 header{display:flex;justify-content:space-between;padding:22px 26px;
   font-family:var(--mono);font-size:12px;letter-spacing:.16em;color:var(--muted)}
 header a{text-decoration:none}
-main{flex:1;display:flex;flex-direction:column;justify-content:center;
-  max-width:1100px;width:100%;margin:0 auto;padding:10px 26px 30px}
-.stage{position:relative;min-height:52svh;display:flex;flex-direction:column;justify-content:center}
-.ghost{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;
-  pointer-events:none;overflow:hidden}
-.ghost span{font-size:clamp(180px,38vw,420px);font-weight:900;letter-spacing:-.05em;
-  color:transparent;-webkit-text-stroke:1px rgba(240,241,242,.09);line-height:1;
-  transform:translateX(6%)}
-.slide{position:relative;opacity:1;transition:opacity .45s ease,transform .45s ease}
-.slide.out{opacity:0;transform:translateY(16px)}
-.ic{width:84px;height:84px;display:flex;align-items:center}
-.ic svg,.ic img{width:76px;height:76px;display:block}
-h1{margin:22px 0 0;font-size:clamp(56px,11vw,128px);font-weight:800;letter-spacing:-.04em;line-height:.95}
-.fix{margin-top:18px;font-family:var(--mono);font-size:14px;color:var(--muted)}
-.fix b{color:var(--c,#53e5be);font-weight:600}
-.controls{display:flex;align-items:center;gap:18px;margin-top:44px;flex-wrap:wrap}
-.dots{display:flex;gap:8px}
-.dot{width:26px;height:3px;border:0;padding:0;background:var(--line);border-radius:99px;
-  transition:background .3s ease;min-height:12px;background-clip:content-box;padding:4.5px 0}
-.dot[aria-current="true"]{background:var(--ink);background-clip:content-box}
-.count{font-family:var(--mono);font-size:12.5px;color:var(--dim);letter-spacing:.1em}
-.next{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:99px;
-  padding:12px 24px;font-weight:700;font-size:14px;min-height:48px;margin-left:auto}
-.next:hover{border-color:var(--muted)}
-.install{margin-top:34px;display:flex;gap:10px;flex-wrap:wrap}
-.cmd{flex:1 1 420px;font-family:var(--mono);font-size:13px;border:1px solid var(--line);
-  border-radius:12px;padding:15px 17px;overflow-x:auto;white-space:nowrap;color:var(--muted)}
-.cmd .p{color:#53e5be}
-.copy{background:var(--ink);color:#0c0d0f;border:0;border-radius:12px;padding:15px 26px;
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:8px 22px 26px;text-align:center}
+h1{margin:0;font-size:clamp(38px,7.5vw,76px);font-weight:800;letter-spacing:-.035em;line-height:1}
+h1 .m{color:var(--mint)}
+.sub{margin:14px 0 0;color:var(--muted);font-size:15px}
+#hold{position:relative;margin-top:44px;width:196px;height:196px;border-radius:50%;
+  border:1px solid var(--line);background:radial-gradient(circle at 50% 38%,#16241c,#0b110d 72%);
+  color:var(--ink);font-weight:800;font-size:17px;letter-spacing:.02em;
+  -webkit-tap-highlight-color:transparent;touch-action:none;user-select:none;-webkit-user-select:none;
+  transition:transform .18s ease;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+#hold:active{transform:scale(.965)}
+#hold svg{position:absolute;inset:-7px;width:210px;height:210px;transform:rotate(-90deg)}
+#ring{fill:none;stroke:var(--mint);stroke-width:5;stroke-linecap:round;
+  stroke-dasharray:628;stroke-dashoffset:628}
+#hold .big{display:block;font-size:40px;font-weight:900;letter-spacing:-.03em}
+#hold .small{display:block;margin-top:4px;font-family:var(--mono);font-size:11px;
+  letter-spacing:.18em;color:var(--muted);font-weight:600}
+#shelf{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:42px;min-height:64px}
+.chip{width:58px;height:58px;border-radius:16px;border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.02);
+  opacity:.16;filter:grayscale(1);transform:scale(.86)}
+.chip svg,.chip img{width:34px;height:34px;display:block}
+.chip.on{opacity:1;filter:none;border-color:rgba(83,229,190,.55);
+  animation:pop .5s cubic-bezier(.2,2.4,.4,1) forwards}
+@keyframes pop{0%{transform:scale(.6) translateY(14px)}100%{transform:scale(1) translateY(0)}}
+#status{margin-top:22px;font-family:var(--mono);font-size:13px;color:var(--muted);min-height:20px}
+#status b{color:var(--mint)}
+.install{margin-top:30px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:760px}
+.cmd{flex:1 1 380px;font-family:var(--mono);font-size:12.5px;border:1px solid var(--line);
+  border-radius:12px;padding:15px 16px;overflow-x:auto;white-space:nowrap;color:var(--muted);
+  background:rgba(0,0,0,.3);text-align:left}
+.cmd .p{color:var(--mint)}
+.copy{background:var(--mint);color:#06231a;border:0;border-radius:12px;padding:15px 26px;
   font-weight:800;font-size:14px;min-height:50px}
 .copy:active{transform:translateY(1px)}
 footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
-  padding:22px 26px;font-family:var(--mono);font-size:12px;color:var(--dim)}
+  padding:20px 26px;font-family:var(--mono);font-size:12px;color:var(--dim)}
 footer a{color:var(--muted);text-decoration:none}
-@media (prefers-reduced-motion:reduce){.slide,.dot{transition:none}}
+.spark{position:fixed;width:7px;height:7px;border-radius:2px;pointer-events:none;z-index:5}
+@media (prefers-reduced-motion:reduce){.chip.on{animation:none}#hold{transition:none}}
 </style>
 </head>
 <body>
 <header><span>RECONINSTALL</span><a href="https://github.com/DamnSit/Reconinstall">GITHUB ↗</a></header>
 
 <main>
-  <div class="stage">
-    <div class="ghost" aria-hidden="true"><span id="ghost">01</span></div>
-    <div class="slide" id="slide">
-      <div class="ic" id="ic"></div>
-      <h1 id="name">claude</h1>
-      <div class="fix" id="fix"></div>
-    </div>
-  </div>
+  <h1>Hold it.<br><span class="m">They install.</span></h1>
+  <p class="sub">Ten official AI CLIs, native in Termux.</p>
 
-  <div class="controls">
-    <div class="dots" id="dots" role="tablist" aria-label="CLIs"></div>
-    <span class="count" id="count">01 / 10 · ALL NATIVE IN TERMUX</span>
-    <button class="next" id="next" type="button">Next →</button>
-  </div>
+  <button id="hold" type="button" aria-label="Press and hold to install all ten CLIs">
+    <svg viewBox="0 0 210 210" aria-hidden="true"><circle id="ring" cx="105" cy="105" r="100"></circle></svg>
+    <span class="big" id="pct">0%</span>
+    <span class="small" id="hold-label">HOLD TO INSTALL</span>
+  </button>
+
+  <div id="shelf" aria-label="Installed CLIs"></div>
+  <div id="status">0 / 10 native</div>
 
   <div class="install">
     <div class="cmd"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash</div>
@@ -90,68 +93,88 @@ footer a{color:var(--muted);text-decoration:none}
 <script src="icons.js"></script>
 <script>
 "use strict";
-const TOOLS=[
- ["claude","glibc","2.1.353","patchelf → Termux glibc","#53e5be"],
- ["codex","musl","0.179.0","DNS byte patch · ws daemon","#75b5ff"],
- ["gemini","js","0.74.1","shebang → Termux node","#f6c368"],
- ["qwen","js","0.30.9","shebang → Termux node","#f6c368"],
- ["opencode","glibc","2.6.6","v2 tarball · patchelf","#53e5be"],
- ["agy","bionic","1.6.1","aria2 ×16 · SHA512","#b79cff"],
- ["devin","musl","3000.17.27","DNS byte patch","#75b5ff"],
- ["crush","musl","1.1.0","faccessat2 → faccessat","#75b5ff"],
- ["amp","glibc","0.0.1797811246","patchelf → Termux glibc","#53e5be"],
- ["droid","glibc","1.38.0","tarball fallback · patchelf","#53e5be"],
-];
+const TOOLS=["claude","codex","gemini","qwen","opencode","agy","devin","crush","amp","droid"];
 const ICONS=window.RECON_ICONS||{};
-const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-const slide=document.getElementById("slide"),dotsEl=document.getElementById("dots");
-let i=0,timer=null;
-TOOLS.forEach((t,j)=>{
-  const d=document.createElement("button");
-  d.className="dot";d.type="button";d.setAttribute("role","tab");
-  d.setAttribute("aria-label",t[0]);
-  d.addEventListener("click",()=>{show(j);restart()});
-  dotsEl.appendChild(d);
+const shelf=document.getElementById("shelf");
+const chips=TOOLS.map(name=>{
+  const d=document.createElement("div");
+  d.className="chip";d.title=name;d.innerHTML=ICONS[name]||"";
+  shelf.appendChild(d);return d;
 });
+let AC=null;
+function tone(f,d=.09,type="sine",g=.045){
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(),v=AC.createGain();
+    o.type=type;o.frequency.value=f;v.gain.value=g;
+    v.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);
+    o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}
+}
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+const hold=document.getElementById("hold"),ring=document.getElementById("ring"),
+      pct=document.getElementById("pct"),label=document.getElementById("hold-label"),
+      status=document.getElementById("status");
+let progress=0,holding=false,done=false,last=0,raf=null;
+const CIRC=628;
+function sparks(){
+  const r=hold.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  const colors=["#53e5be","#75b5ff","#f6c368","#b79cff","#eef3ef"];
+  for(let i=0;i<70;i++){
+    const s=document.createElement("div");s.className="spark";
+    s.style.background=colors[i%colors.length];
+    s.style.left=cx+"px";s.style.top=cy+"px";
+    document.body.appendChild(s);
+    const a=Math.random()*Math.PI*2,v=90+Math.random()*260;
+    s.animate([
+      {transform:"translate(0,0) rotate(0deg)",opacity:1},
+      {transform:`translate(${Math.cos(a)*v}px,${Math.sin(a)*v+190}px) rotate(${Math.random()*540-270}deg)`,opacity:0}
+    ],{duration:950+Math.random()*650,easing:"cubic-bezier(.15,.8,.3,1)"}).onfinish=()=>s.remove();
+  }
+}
 function render(){
-  const [name,kind,ver,fix,color]=TOOLS[i];
-  document.getElementById("ic").innerHTML=ICONS[name]||"";
-  document.getElementById("name").textContent=name;
-  document.getElementById("fix").innerHTML=
-    `<b style="--c:${color}">✓ native</b> · ${kind} · ${ver} · ${fix}`;
-  document.getElementById("fix").style.setProperty("--c",color);
-  document.getElementById("ghost").textContent=String(i+1).padStart(2,"0");
-  document.getElementById("count").textContent=
-    `${String(i+1).padStart(2,"0")} / 10 · ALL NATIVE IN TERMUX`;
-  [...dotsEl.children].forEach((d,j)=>d.setAttribute("aria-current",j===i?"true":"false"));
+  ring.style.strokeDashoffset=String(CIRC*(1-progress));
+  pct.textContent=Math.round(progress*100)+"%";
+  const n=Math.floor(progress*10.0001);
+  chips.forEach((c,i)=>{
+    const on=i<n;
+    if(on&&!c.classList.contains("on")){
+      c.classList.add("on");
+      tone(520*Math.pow(1.122,i),.12,"sine",.05);buzz(18);
+      status.innerHTML=`<b>✓ ${TOOLS[i]}</b> native · ${i+1} / 10`;
+    }
+    if(!on)c.classList.remove("on");
+  });
+  if(progress>=1&&!done){
+    done=true;label.textContent="10 / 10 NATIVE";
+    status.innerHTML="<b>✓ all ten native.</b> no proot, no wrapper.";
+    sparks();buzz([30,50,30,50,90]);
+    tone(784,.16);setTimeout(()=>tone(988,.16),110);setTimeout(()=>tone(1319,.24),220);
+  }
+  if(progress<1&&done){done=false;label.textContent="HOLD TO INSTALL"}
 }
-function show(j){
-  i=(j+TOOLS.length)%TOOLS.length;
-  if(reduced){render();return}
-  slide.classList.add("out");
-  setTimeout(()=>{render();slide.classList.remove("out")},300);
+function loop(now){
+  const dt=Math.min(50,now-last);last=now;
+  if(holding)progress=Math.min(1,progress+dt/2600);
+  else if(progress<1)progress=Math.max(0,progress-dt/9000);
+  render();
+  raf=requestAnimationFrame(loop);
 }
-function restart(){
-  clearInterval(timer);
-  if(!reduced)timer=setInterval(()=>show(i+1),3400);
+function startHold(e){
+  e.preventDefault();holding=true;last=performance.now();
+  if(!raf)raf=requestAnimationFrame(loop);
+  tone(330,.07,"triangle",.03);
 }
-document.getElementById("next").addEventListener("click",()=>{show(i+1);restart()});
-addEventListener("keydown",e=>{
-  if(e.key==="ArrowRight"){show(i+1);restart()}
-  if(e.key==="ArrowLeft"){show(i-1);restart()}
+function endHold(){holding=false}
+hold.addEventListener("pointerdown",startHold);
+addEventListener("pointerup",endHold);
+addEventListener("pointercancel",endHold);
+hold.addEventListener("keydown",e=>{
+  if((e.key===" "||e.key==="Enter")&&!e.repeat)startHold(e);
 });
-let tx=null;
-addEventListener("touchstart",e=>tx=e.touches[0].clientX,{passive:true});
-addEventListener("touchend",e=>{
-  if(tx===null)return;
-  const dx=e.changedTouches[0].clientX-tx;
-  if(Math.abs(dx)>56){show(i+(dx<0?1:-1));restart()}
-  tx=null;
-},{passive:true});
-render();restart();
+hold.addEventListener("keyup",endHold);
+render();
 document.getElementById("copy-btn").addEventListener("click",async e=>{
   try{await navigator.clipboard.writeText("curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash");
-    e.target.textContent="Copied ✓";}
+    e.target.textContent="Copied ✓";tone(990,.08);}
   catch(err){e.target.textContent="Select it";}
   setTimeout(()=>e.target.textContent="Copy",2000);
 });
