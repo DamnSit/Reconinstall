@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.7.1"
+RECON_VERSION="0.7.2"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1244,7 +1244,7 @@ tui() {
 // Reconinstall TUI — renderer after DamnSit/Whatsapp-HD:
 // alternate screen, autowrap off, clip every line, diff repaint,
 // truecolor base background painted over the full terminal height.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -1295,6 +1295,7 @@ function refreshDaemon() {
 refreshDaemon();
 
 let sel = 0, msg = "", prev = [], started = false;
+let logLines = null, logTitle = "", logDone = false;
 function panel(title, lines, cols) {
   const inner = cols - 4, label = ` ${fit(title, cols-6)} `;
   return [
@@ -1305,11 +1306,23 @@ function panel(title, lines, cols) {
 }
 function frame() {
   const cols = Math.max(20, Math.min(out.columns || 80, 78));
+  if (logLines) {
+    const rowsAvail = Math.max(3, (out.rows || 24) - 6);
+    const tail = logLines.slice(-rowsAvail).map(l => tint(fit(l, cols-4)));
+    return [
+      tint("RECON","text",true) + tint(" ▸ " + logTitle,"mint",true),
+      "",
+      ...panel(logDone ? "LOG · DONE" : "LOG · RUNNING", tail.length ? tail : [tint("…","muted")], cols),
+      "",
+      logDone ? tint("[any key]","blue") + tint(" back to manifest","muted")
+              : tint("running… output streams here","muted"),
+    ];
+  }
   const compact = cols < 56;
   const installed = states.filter(s => s.mark !== "✗").length;
   const lines = [];
   lines.push(tint("RECON","text",true) + tint(" ▸ MANIFEST","mint",true) +
-    tint(`  v${VERSION} · official AI CLIs, native Termux`,"muted"));
+    tint(`  v${VERSION}`,"muted"));
   lines.push("");
   const rows = TOOLS.map(([name,glyph],i) => {
     const s = states[i], active = i === sel;
@@ -1318,7 +1331,7 @@ function frame() {
     const row = pad(left, compact?22:26) + pad(s.ver, 11) + tint(s.mark, mc, true);
     return active ? style(pad(row, cols-4), "1;38;2;160;250;220;48;2;17;53;45") : tint(row);
   });
-  lines.push(...panel("CARGO · 6 OFFICIAL CLIS", rows, cols));
+  lines.push(...panel("CARGO", rows, cols));
   if (!compact) {
     const [name,glyph,bin,pkg,kind,bridge] = TOOLS[sel], s = states[sel];
     const stamp = s.mark==="✓" ? tint("[ INSTALLED ]","mint",true)
@@ -1370,17 +1383,33 @@ function stop() {
   out.write("\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l");
 }
 function action(args, doneMsg) {
-  stop();
-  spawnSync(RECON, args, {stdio:"inherit"});
-  process.stdout.write("\n  press any key to return…");
-  inp.setRawMode(true); inp.resume();
-  inp.once("data", () => {
+  logLines = []; logTitle = args.join(" ").toUpperCase(); logDone = false;
+  draw();
+  const child = spawn(RECON, args, {env: process.env});
+  const push = (chunk) => {
+    const text = chunk.toString().replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/\r/g, "\n");
+    for (const part of text.split("\n")) {
+      if (part.trim()) logLines.push(part);
+    }
+    if (logLines.length > 400) logLines = logLines.slice(-400);
+    draw();
+  };
+  child.stdout.on("data", push);
+  child.stderr.on("data", push);
+  child.on("close", (code) => {
+    logLines.push(code === 0 ? "✓ exit 0" : `✗ exit ${code}`);
+    logDone = true;
     states = TOOLS.map(toolState); refreshDaemon(); msg = doneMsg;
-    start();
+    draw();
   });
+  child.on("error", (e) => { logLines.push(String(e)); logDone = true; draw(); });
 }
 inp.on("data", (buf) => {
   if (!started) return;
+  if (logLines) {
+    if (logDone) { logLines = null; prev = []; out.write("\x1b[2J"); draw(); }
+    return;
+  }
   const k = buf.toString();
   const tool = TOOLS[sel][0];
   if (k === "q" || k === "\x03") { stop(); process.exit(0); }

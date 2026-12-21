@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2 — 2026-12-21
+
+- TUI actions (install/verify/fix/all/doctor) now run inside the
+  TUI: output streams into a LOG panel, exit code shown, any key
+  returns to the manifest. Removed the header tagline.
+
 ## 0.7.1 — 2026-12-21
 
 - TUI progress counts fallback-wrapper installs as installed (they
