@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.3 — 2026-12-21
+
+- Status/list/TUI version probes drop LD_PRELOAD like verify does, so
+  amp shows its version and the count reaches 10/10. All ten registry
+  CLIs device-verified native on the Infinix GT 30 Pro.
+
 ## 0.11.2 — 2026-12-21
 
 - `recon fix amp|crush` reuses the already-downloaded binary instead of

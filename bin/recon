@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.11.2"
+RECON_VERSION="0.11.3"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1009,7 +1009,7 @@ list_tools() {
     load_tool "$t"
     ver="$(pkg_version "$T_PKG")"
     if [ -z "$ver" ] && [ -x "$RECON_BIN_DIR/$T_BIN" ]; then
-      ver="$("$RECON_BIN_DIR/$T_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+      ver="$(env -u LD_PRELOAD "$RECON_BIN_DIR/$T_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
     fi
     [ -n "$ver" ] || ver="-"
     printf '%-12s %-9s %-28s %-7s %-10s %s\n' "$t" "$T_BIN" "$T_PKG" "$T_KIND" "$ver" "$T_DESC"
@@ -1030,7 +1030,7 @@ status_tools() {
     dest="$RECON_BIN_DIR/$T_BIN"
     ver="$(pkg_version "$T_PKG")"
     if [ -z "$ver" ] && [ -x "$dest" ]; then
-      ver="$("$dest" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+      ver="$(env -u LD_PRELOAD "$dest" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
     fi
     if [ -L "$dest" ]; then state="native symlink"; mark="✓"
     elif [ -f "$dest" ] && grep -q "reconinstall-wrapper" "$dest" 2>/dev/null; then state="fallback wrapper"; mark="⚠"
@@ -1197,7 +1197,7 @@ tui_tool_state() { # echoes "mark|version"
   [ -e "$dest" ] || dest="$(command -v "$T_BIN" 2>/dev/null || echo "$dest")"
   ver="$(pkg_version "$T_PKG")"
   if [ -z "$ver" ] && [ -x "$dest" ]; then
-    ver="$("$dest" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+    ver="$(env -u LD_PRELOAD "$dest" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
   fi
   if [ -n "$ver" ] && { [ -L "$dest" ] || [ -x "$dest" ]; }; then echo "✓|$ver"
   elif [ -n "$ver" ]; then echo "⚠|$ver"
