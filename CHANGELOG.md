@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0 — 2026-12-21
+
+- Added Crush, Amp, and Droid — only the ones whose official install
+  actually breaks on Termux. Crush: npm installer has no android-arm64
+  archive target; recon fetches the official static Go release
+  tarball. Amp: official installer drops a glibc binary off PATH;
+  recon runs its version/SHA256 flow and patchelfes. Droid: npm skips
+  @factory/cli-linux-arm64 on android; generic --os=linux + tarball
+  fallback + patchelf. Goose (installer already detects Termux and
+  picks the musl build) and Kimi Code (plain JS bundle) install fine
+  directly and are deliberately not in the registry. Device tests
+  pending.
+
 ## 0.9.0 — 2026-12-21
 
 - Added Devin CLI (Cognition) as seventh registry CLI: official

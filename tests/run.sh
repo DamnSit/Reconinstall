@@ -91,6 +91,13 @@ case "$1" in
       @qwen-code/qwen-code)
         mkpkg "$pkg" "$ver" '{"qwen":"cli-entry.js"}'
         printf '#!/usr/bin/env node\nconsole.log("0.0.0");\n' > "$NM/$pkg/cli-entry.js" ;;
+      droid)
+        mkpkg "$pkg" "$ver" '{"droid":"bin/droid"}'
+        for cpu in arm64 x64; do
+          d="$NM/@factory/cli-linux-$cpu/bin"; mkdir -p "$d"
+          printf '#!/usr/bin/env bash\necho "droid 1.0.0"\n' > "$d/droid"; chmod +x "$d/droid"
+          mkpkg "@factory/cli-linux-$cpu" "$ver" '{}'
+        done ;;
       *) mkpkg "$pkg" "$ver" "{\"${pkg##*/}\":\"index.js\"}"
          printf 'console.log("0.0.0");\n' > "$NM/$pkg/index.js" ;;
     esac ;;
@@ -112,6 +119,17 @@ case " $* " in
     ;;
   *example.invalid/agy.tar.gz*)
     cp "$HOME/agy-fake.tar.gz" "$out" ;;
+  *registry.npmjs.org/@charmland/crush/latest*)
+    d="$(mktemp -d)"; mkdir -p "$d/crush_1.0.0_Linux_arm64"
+    printf '#!/usr/bin/env bash\necho "crush 1.0.0"\n' > "$d/crush_1.0.0_Linux_arm64/crush"; chmod +x "$d/crush_1.0.0_Linux_arm64/crush"
+    tar -czf "$HOME/crush-fake.tar.gz" -C "$d" crush_1.0.0_Linux_arm64
+    printf '{"version":"1.0.0"}\n' ;;
+  *static.ampcode.com/cli/cli-version.txt*)
+    printf '#!/usr/bin/env bash\necho "amp 1.0.0"\n' > "$HOME/amp-fake-bin"; chmod +x "$HOME/amp-fake-bin"
+    gzip -c "$HOME/amp-fake-bin" > "$HOME/amp-fake.gz"
+    echo "1.0.0" ;;
+  *amp.sha256*)
+    sha256sum "$HOME/amp-fake-bin" | cut -d' ' -f1 ;;
   *static.devin.ai/cli/current/manifest.json*)
     d="$(mktemp -d)"; mkdir -p "$d/bin"; printf '#!/usr/bin/env bash\necho "devin 3000.0.0"\n' > "$d/bin/devin"; chmod +x "$d/bin/devin"
     tar -czf "$HOME/devin-fake.tar.gz" -C "$d" bin
@@ -136,6 +154,8 @@ for a in "$@"; do
 done
 case "$out" in
   devin.tar.gz) cp "$HOME/devin-fake.tar.gz" "$dir/$out" ;;
+  crush.tar.gz) cp "$HOME/crush-fake.tar.gz" "$dir/$out" ;;
+  amp.gz) cp "$HOME/amp-fake.gz" "$dir/$out" ;;
   *) cp "$HOME/agy-fake.tar.gz" "$dir/$out" ;;
 esac
 EOS
@@ -210,6 +230,14 @@ OUT="$(bash "$RECON" install devin 2>&1)"; RC=$?
 t "install devin rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
 t "devin native symlink launcher" test -L "$PREFIX/bin/devin"
 t "devin --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/devin"
+
+# --- crush / amp / droid ------------------------------------------------------
+for tool in crush amp droid; do
+  OUT="$(bash "$RECON" install $tool 2>&1)"; RC=$?
+  t "install $tool rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
+  t "$tool native symlink launcher" test -L "$PREFIX/bin/$tool"
+  t "$tool --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/$tool"
+done
 
 # --- generic future CLI ------------------------------------------------------
 OUT="$(bash "$RECON" install npm:@acme/future-cli 2>&1)"; RC=$?

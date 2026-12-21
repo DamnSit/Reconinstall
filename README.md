@@ -63,6 +63,9 @@ Flags: `--dry-run`, `--no-pkg-update`, `--offline` (doctor), `--force`.
 | `opencode` | `opencode-ai` | glibc | main package declares os/cpu (EBADPLATFORM on android), musl variant is dynamically linked with no loader on Android, postinstall placeholder copy | `--os=linux --force` install (tarball fallback), glibc platform package patchelfed to Termux glibc |
 | `agy` | Antigravity CLI (Google) | bionic | no npm package; official installer download gets killed / crawls single-connection on device | official manifest + SHA512 flow with aria2c parallel resumable download, native Bionic build linked into `$PREFIX/bin` |
 | `devin` | Devin CLI (Cognition) | musl | official installer drops a static Linux bundle; DNS path points at /etc/resolv.conf which Android lacks | manifest + SHA256-verified bundle from static.devin.ai, aria2 resumable download, bundle kept whole in ~/.reconinstall/devin, DNS literal byte-patched, symlink launcher |
+| `crush` | Crush (Charm) | musl | npm installer keys archives by platform-arch; android-arm64 does not exist, so npm install fails on Termux | official Linux_arm64 release tarball from GitHub, aria2 resumable, static Go binary, symlink launcher |
+| `amp` | Amp | glibc | official installer drops a glibc binary in ~/.amp/bin, off Termux PATH and unable to exec under Bionic | version + SHA256 flow from static.ampcode.com, aria2 resumable, patchelfed to Termux glibc, symlink launcher |
+| `droid` | Droid (Factory) | glibc | npm optionalDependency @factory/cli-linux-arm64 is skipped on android; binary is glibc | --os=linux install + tarball fallback like claude, patchelfed to Termux glibc, symlink launcher |
 
 Full failure catalogue: [docs/PROBLEMS.md](docs/PROBLEMS.md).
 Adding the next CLI: [docs/ADDING-A-TOOL.md](docs/ADDING-A-TOOL.md).
