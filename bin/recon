@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.10.0"
+RECON_VERSION="0.10.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -798,6 +798,14 @@ install_amp() {
       die "amp SHA256 mismatch — binary deleted, re-run: recon install amp"
     fi
     ok "SHA256 verified"
+  fi
+  # Amp lists ld-linux-aarch64.so.1 as DT_NEEDED; with rpath pointing at
+  # Termux glibc the loader then chokes on glibc's libc.so linker script
+  # ("invalid ELF header", device-verified). The interpreter entry is
+  # enough; drop the redundant NEEDED.
+  have patchelf || pkg_install patchelf || true
+  if have patchelf; then
+    patchelf --remove-needed ld-linux-aarch64.so.1 "$dir/amp" 2>/dev/null || true
   fi
   write_wrapper
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 — 2026-12-21
+
+- Amp device fix: binary lists ld-linux-aarch64.so.1 as DT_NEEDED, so
+  with rpath at Termux glibc the loader died on glibc's libc.so linker
+  script ("invalid ELF header") and fell back to grun. Drop the
+  redundant NEEDED entry before patchelfing the interpreter.
+
 ## 0.10.0 — 2026-12-21
 
 - Added Crush, Amp, and Droid — only the ones whose official install
