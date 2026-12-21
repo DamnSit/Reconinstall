@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.13.4"
+RECON_VERSION="0.14.0"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1046,6 +1046,69 @@ uninstall_tool() {
   ok "$T_NAME uninstalled (your config in ~/, e.g. ~/.claude, was left untouched)"
 }
 
+# ------------------------------------------------------------- self update
+version_newer() { # version_newer <a> <b>: true if a > b (x.y.z)
+  local IFS=. a1 a2 a3 b1 b2 b3
+  read -r a1 a2 a3 <<< "$1"; read -r b1 b2 b3 <<< "$2"
+  [ "${a1:-0}" -gt "${b1:-0}" ] && return 0; [ "${a1:-0}" -lt "${b1:-0}" ] && return 1
+  [ "${a2:-0}" -gt "${b2:-0}" ] && return 0; [ "${a2:-0}" -lt "${b2:-0}" ] && return 1
+  [ "${a3:-0}" -gt "${b3:-0}" ]
+}
+check_self_update() { # notice only; cached 24h; silent offline
+  [ "$OFFLINE" = 1 ] && return 0
+  local cache="$RECON_HOME/self-check" latest="" now
+  now="$(date +%s 2>/dev/null || echo 0)"
+  if [ -f "$cache" ]; then
+    local ts ver; read -r ts ver < "$cache" 2>/dev/null || true
+    if [ -n "${ts:-}" ] && [ $((now - ts)) -lt 86400 ]; then latest="$ver"; fi
+  fi
+  if [ -z "$latest" ]; then
+    latest="$(curl -fsSL --max-time 6 https://registry.npmjs.org/reconinstall/latest 2>/dev/null \
+      | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+    [ -n "$latest" ] && { mkdir -p "$RECON_HOME" 2>/dev/null; echo "$now $latest" > "$cache" 2>/dev/null; }
+  fi
+  if [ -n "$latest" ] && version_newer "$latest" "$RECON_VERSION"; then
+    warn "reconinstall $latest is available (you have $RECON_VERSION) — update: npm install -g reconinstall@latest"
+  fi
+  return 0
+}
+
+# ------------------------------------------------------------ self uninstall
+self_uninstall() {
+  local yes=0; [ "${1:-}" = --yes ] && yes=1
+  echo "This removes Reconinstall completely:"
+  echo "  - all 10 CLIs it installed (your configs in ~/ are kept)"
+  echo "  - ~/.reconinstall (binaries, state, daemon files)"
+  echo "  - reconinstall blocks in ~/.bashrc (env, glibc fns, codex fn)"
+  echo "  - the reconinstall npm package and any plain \$PREFIX/bin/recon"
+  if [ "$yes" = 0 ] && [ "$DRY_RUN" = 0 ]; then
+    printf "Continue? [y/N] "; local ans; read -r ans
+    case "$ans" in y|Y|yes) ;; *) echo "aborted"; return 1 ;; esac
+  fi
+  codex_daemon stop >/dev/null 2>&1 || true
+  local t; for t in $TOOL_NAMES; do ( uninstall_tool "$t" ) || true; done
+  local rc="$HOME/.bashrc"
+  if [ -f "$rc" ]; then
+    run sed -i '/# >>> reconinstall-env >>>/,/# <<< reconinstall-env <<</d' "$rc"
+    run sed -i '/# >>> reconinstall-glibc-fn/,/# <<< reconinstall-glibc-fn <<</d' "$rc"
+    run sed -i '/# >>> reconinstall-codex-fn >>>/,/# <<< reconinstall-codex-fn <<</d' "$rc"
+    ok "reconinstall blocks removed from ~/.bashrc"
+  fi
+  run rm -rf "$RECON_HOME"
+  run rm -f "$RECON_BIN_DIR/recon.bak"
+  if have npm; then
+    info "npm uninstall -g reconinstall"
+    run npm uninstall -g --loglevel=error reconinstall || warn "npm uninstall reported an error"
+  fi
+  # Plain-file install (install.sh / raw download) is not npm's to remove;
+  # it is also what makes a later npm install die with EEXIST.
+  if [ -f "$RECON_BIN_DIR/recon" ] && [ ! -L "$RECON_BIN_DIR/recon" ]; then
+    run rm -f "$RECON_BIN_DIR/recon"
+  fi
+  ok "Reconinstall removed. Reinstall clean: npm install -g reconinstall@latest"
+  echo "  open a new Termux session so ~/.bashrc changes take effect"
+}
+
 # ------------------------------------------------------------------- doctor
 doctor() {
   local fail=0
@@ -1165,7 +1228,8 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
   recon update <tool...>       update to latest official release
   recon fix <tool...>          rewrite native launcher + verify (after pkg upgrade)
   recon verify <tool...>       run --version on installed tools
-  recon uninstall <tool...>    remove package + launcher (config kept)
+  recon uninstall <tool...|all> remove package + launcher (config kept)
+  recon self-uninstall         remove Reconinstall + all CLIs cleanly
   recon codex [args...]        start daemon if needed + open codex TUI
                                (default args: --yolo)
   recon codex-daemon <start|stop|status|restart>
@@ -1635,6 +1699,12 @@ const newer = (a, b) => { // is a strictly newer than b (x.y.z)?
   return false;
 };
 async function checkLatest() {
+  try {
+    const r = await fetch("https://registry.npmjs.org/reconinstall/latest", {signal: AbortSignal.timeout(8000)});
+    const j = await r.json();
+    if (j.version && VERSION && newer(j.version, VERSION))
+      msg = `reconinstall ${j.version} available — npm install -g reconinstall@latest`;
+  } catch {}
   await Promise.all(TOOLS.map(async ([name,, ,pkg]) => {
     try {
       if (name === "amp") {
@@ -1821,11 +1891,12 @@ main() {
     esac
   done
   case "$cmd" in
-    doctor) doctor ;;
+    doctor) doctor; check_self_update ;;
     list) list_tools ;;
-    status) status_tools ;;
+    status) status_tools; check_self_update ;;
     tui) tui ;;
-    version|--version|-v) echo "reconinstall $RECON_VERSION" ;;
+    self-uninstall) self_uninstall "${args[0]:-}" ;;
+    version|--version|-v) echo "reconinstall $RECON_VERSION"; check_self_update >&2 ;;
     help|--help|-h) usage ;;
     install|update)
       [ "${#args[@]}" -gt 0 ] || die "usage: recon $cmd <tool...|all>"
@@ -1901,8 +1972,11 @@ main() {
       exec codex "${args[@]}" --remote "ws://127.0.0.1:$CODEX_DAEMON_PORT"
       ;;
     uninstall)
-      [ "${#args[@]}" -gt 0 ] || die "usage: recon uninstall <tool...>"
-      local t; for t in "${args[@]}"; do uninstall_tool "$t"; done
+      [ "${#args[@]}" -gt 0 ] || die "usage: recon uninstall <tool...|all>"
+      local t; for t in "${args[@]}"; do
+        if [ "$t" = all ]; then local u; for u in $TOOL_NAMES; do ( uninstall_tool "$u" ) || true; done
+        else uninstall_tool "$t"; fi
+      done
       ;;
     *) err "unknown command: $cmd"; usage; return 1 ;;
   esac

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0
+
+- `recon self-uninstall`: clean removal of all 10 CLIs, ~/.reconinstall, ~/.bashrc blocks, the npm package, and any plain-file $PREFIX/bin/recon (the EEXIST blocker), so reinstalling is one command. Configs in ~/ kept. `recon uninstall all` added too.
+- Self update check via npm: `recon --version`, `status`, `doctor`, and the TUI notice when a newer reconinstall is published (cached 24h, silent offline).
+
 ## 0.13.4
 
 - TUI actions run on the normal screen with inherited stdio instead of piping through the log panel: a long pkg/dpkg install inside the panel got the TUI killed mid-unpack on device, leaving dpkg interrupted. Press enter to return to the TUI.
