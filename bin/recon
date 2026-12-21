@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.10.2"
+RECON_VERSION="0.11.0"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -426,6 +426,7 @@ ensure_env_block() {
   local rc="$HOME/.bashrc"
   [ "$DRY_RUN" = 1 ] && return 0
   touch "$rc" 2>/dev/null || return 0
+  ensure_glibc_fn_block "$rc"
   grep -q "reconinstall-env" "$rc" 2>/dev/null && return 0
   {
     echo "# >>> reconinstall-env >>>"
@@ -436,6 +437,27 @@ ensure_env_block() {
     echo "# <<< reconinstall-env <<<"
   } >> "$rc"
   info "env block added to ~/.bashrc (new shells pick it up; run: source ~/.bashrc)"
+}
+
+# Termux sets LD_PRELOAD=libtermux-exec-ld-preload.so (Bionic). The glibc
+# loader tries to load it into every native glibc binary and dies on
+# glibc's libc.so linker script / missing Bionic LIBC version symbols
+# (device-verified 2026-12-21; this is why glibc CLIs kept landing on the
+# grun fallback). The launcher stays a native symlink; a shell function
+# per glibc CLI just drops LD_PRELOAD for that exec, same pattern as the
+# codex() daemon function. Remove the marked block to opt out.
+ensure_glibc_fn_block() {
+  local rc="$1"
+  grep -q "reconinstall-glibc-fn" "$rc" 2>/dev/null && return 0
+  {
+    echo "# >>> reconinstall-glibc-fn >>>"
+    echo "# native glibc CLIs cannot load Termux's Bionic LD_PRELOAD"
+    for _t in claude opencode amp droid; do
+      echo "$_t() { env -u LD_PRELOAD command $_t \"\$@\"; }"
+    done
+    echo "# <<< reconinstall-glibc-fn <<<"
+  } >> "$rc"
+  info "glibc shell functions added to ~/.bashrc (run: source ~/.bashrc)"
 }
 
 glibc_ld() {
@@ -584,7 +606,15 @@ verify_tool() { # verify_tool -> 0 if --version runs
   local dest="$RECON_BIN_DIR/$T_BIN" out
   [ "$DRY_RUN" = 1 ] && { info "[dry-run] verify $T_BIN --version"; return 0; }
   [ -x "$dest" ] || { err "$dest missing or not executable"; return 1; }
-  if have timeout; then
+  if [ "$T_KIND" = glibc ]; then
+    # native glibc exec dies under Termux's Bionic LD_PRELOAD (see
+    # ensure_glibc_fn_block); verify the way the shell function runs it
+    if have timeout; then
+      out="$(env -u LD_PRELOAD timeout 60 "$dest" --version 2>&1)"
+    else
+      out="$(env -u LD_PRELOAD "$dest" --version 2>&1)"
+    fi
+  elif have timeout; then
     out="$(timeout 60 "$dest" --version 2>&1)"
   else
     out="$("$dest" --version 2>&1)"

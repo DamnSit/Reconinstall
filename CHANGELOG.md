@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0 — 2026-12-21
+
+- Root cause found for every glibc CLI landing on grun fallback:
+  Termux exports LD_PRELOAD=libtermux-exec-ld-preload.so (Bionic), and
+  the glibc loader dies loading it ("libc.so: invalid ELF header", then
+  "version LIBC not found" with a symlink shim). Native glibc exec works
+  with LD_PRELOAD dropped (device-verified with amp). recon now adds a
+  marked ~/.bashrc block with one shell function per glibc CLI
+  (claude/opencode/amp/droid) that unsets LD_PRELOAD for that exec —
+  launcher stays a native symlink, same pattern as codex(). Verify runs
+  glibc tools the same way. Crush verified native on device (1.1.0).
+
 ## 0.10.2 — 2026-12-21
 
 - Move the ld-linux DT_NEEDED removal into write_wrapper: `recon fix`
