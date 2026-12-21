@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 — 2026-12-21
+
+- Added Muse Code (Meta) as seventh registry CLI: official
+  installer (dev.meta.ai/install.sh, no npm package) run into
+  ~/.reconinstall/muse, binary patchelfed to Termux glibc with grun
+  fallback, MUSE_NO_AUTO_UPDATE=1 in the env block, TUI row + detail.
+
 ## 0.7.5 — 2026-12-21
 
 - Compact (zoomed) TUI no longer hides the detail panel or footer

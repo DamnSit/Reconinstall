@@ -62,6 +62,7 @@ Flags: `--dry-run`, `--no-pkg-update`, `--offline` (doctor), `--force`.
 | `qwen` | `@qwen-code/qwen-code` | js | same as Gemini, plus Node ≥ 22 requirement | same as Gemini, Node version enforced before install |
 | `opencode` | `opencode-ai` | glibc | main package declares os/cpu (EBADPLATFORM on android), musl variant is dynamically linked with no loader on Android, postinstall placeholder copy | `--os=linux --force` install (tarball fallback), glibc platform package patchelfed to Termux glibc |
 | `agy` | Antigravity CLI (Google) | bionic | no npm package; official installer download gets killed / crawls single-connection on device | official manifest + SHA512 flow with aria2c parallel resumable download, native Bionic build linked into `$PREFIX/bin` |
+| `muse` | Muse Code (Meta) | glibc | no npm package; official installer drops a glibc Linux binary that cannot exec under Bionic | official installer run into `~/.reconinstall/muse`, patchelfed to Termux glibc, grun fallback, auto-update disabled |
 
 Full failure catalogue: [docs/PROBLEMS.md](docs/PROBLEMS.md).
 Adding the next CLI: [docs/ADDING-A-TOOL.md](docs/ADDING-A-TOOL.md).
