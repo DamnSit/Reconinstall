@@ -19,7 +19,7 @@ No proot-distro. No root. No forked binaries. Native Termux only.
 ## Quickstart
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash
+npm install -g reconinstall
 recon doctor          # reconnaissance first: what is broken, what is missing
 recon install all     # claude + codex + gemini + qwen + opencode
 ```
@@ -139,7 +139,7 @@ modifikasi — yang diperbaiki lingkungannya, lalu hasilnya diverifikasi
 benar-benar jalan, dan di-rollback kalau gagal.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash
+npm install -g reconinstall
 recon doctor
 recon install all
 ```

@@ -63,7 +63,7 @@ footer a{color:var(--muted);text-decoration:none;pointer-events:auto}
   <p class="sub">Ten official AI CLIs, running native in Termux.</p>
   <nav id="icons" aria-label="Registry"></nav>
   <div class="install">
-    <div class="cmd"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash</div>
+    <div class="cmd"><span class="p">$</span> npm install -g reconinstall</div>
     <button class="copy" id="copy-btn" type="button">Copy</button>
   </div>
 </main>
@@ -83,7 +83,7 @@ TOOLS.forEach(name=>{
   nav.appendChild(a);
 });
 document.getElementById("copy-btn").addEventListener("click",async e=>{
-  try{await navigator.clipboard.writeText("curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash");
+  try{await navigator.clipboard.writeText("npm install -g reconinstall");
     e.target.textContent="Copied ✓";}
   catch(err){e.target.textContent="Select it";}
   setTimeout(()=>e.target.textContent="Copy",2000);
