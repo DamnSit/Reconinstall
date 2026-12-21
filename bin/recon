@@ -103,7 +103,7 @@ pkg_version() { # pkg_version <npm-package> -> installed version or empty
   local pj="$RECON_NM/$1/package.json"
   [ -f "$pj" ] || return 0
   local v=""
-  if have node && [ -t 0 ] && [ -t 1 ]; then
+  if have node; then
     v="$(node -e 'try{console.log(require(process.argv[1]).version||"")}catch(e){}' "$pj" 2>/dev/null)"
   fi
   [ -n "$v" ] || v="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$pj" | head -1)"
@@ -189,7 +189,7 @@ native_binary() { # native_binary <tool> -> absolute path or empty
 js_entry() { # js_entry -> absolute path of the package's bin entry
   local pj="$RECON_NM/$T_PKG/package.json" rel=""
   [ -f "$pj" ] || return 0
-  if have node && [ -t 0 ] && [ -t 1 ]; then
+  if have node; then
     rel="$(node -e '
       const p=require(process.argv[1]), b=p.bin;
       if (typeof b==="string") console.log(b);
