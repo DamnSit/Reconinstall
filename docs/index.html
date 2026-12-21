@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reconinstall: official AI CLIs, native in Termux</title>
+<meta name="description" content="Reconinstall fixes native Termux installation of official AI CLIs: Claude Code, Codex, Gemini, Qwen, OpenCode 2, Antigravity, Devin, Crush, Amp, Droid. No proot, no wrappers.">
+<style>
+:root{
+  --bg:#0a1018; --panel:#0e1622; --panel2:#111c2b; --line:#2b3b4c;
+  --text:#dce6f0; --muted:#8595a9; --mint:#53e5be; --blue:#75b5ff;
+  --warn:#f6c368; --bad:#ff7878; --sel:#11352d;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);
+  background-image:radial-gradient(900px 500px at 85% -10%,rgba(83,229,190,.07),transparent 60%),
+                   radial-gradient(700px 500px at -10% 30%,rgba(117,181,255,.06),transparent 60%)}
+a{color:var(--blue)}
+button{cursor:pointer;font:inherit}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+header{border-bottom:1px solid var(--line)}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:14px 0;font-family:var(--mono);font-size:13px}
+.bar b{letter-spacing:.08em}
+.bar .mint{color:var(--mint)}
+.bar nav a{color:var(--muted);text-decoration:none;margin-left:18px}
+.bar nav a:hover{color:var(--text)}
+.hero{padding:56px 0 8px}
+.kicker{font-family:var(--mono);color:var(--mint);font-size:13px;letter-spacing:.14em}
+h1{font-size:clamp(38px,7vw,76px);line-height:.98;letter-spacing:-.03em;margin:14px 0 18px;font-weight:900;max-width:14ch}
+h1 .thin{color:var(--muted);font-weight:300}
+.lede{font-size:clamp(16px,2.4vw,20px);color:var(--muted);max-width:62ch;line-height:1.55;margin:0}
+.lede b{color:var(--text)}
+.install{margin:30px 0 0;display:flex;flex-wrap:wrap;gap:12px;align-items:stretch}
+.cmd{font-family:var(--mono);font-size:13.5px;background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;padding:14px 16px;overflow-x:auto;white-space:nowrap;flex:1 1 420px}
+.cmd .p{color:var(--mint)}
+.copy{background:var(--mint);color:#06231b;border:0;border-radius:10px;padding:14px 22px;font-weight:800;min-height:48px}
+.copy:active{transform:translateY(1px)}
+.bench{margin:44px 0 0;border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden}
+.bench-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--line);
+  font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.bench-head b{color:var(--text);letter-spacing:.1em}
+.bench-grid{display:grid;grid-template-columns:300px 1fr;min-height:430px}
+.tools{border-right:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:4px}
+.tool{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;border:0;color:var(--text);
+  padding:10px 12px;border-radius:9px;font-family:var(--mono);font-size:14px;min-height:44px;width:100%}
+.tool .g{color:var(--mint);width:18px;text-align:center}
+.tool .k{margin-left:auto;color:var(--muted);font-size:11.5px}
+.tool:hover{background:var(--panel2)}
+.tool[aria-selected="true"]{background:var(--sel);box-shadow:inset 0 0 0 1px rgba(83,229,190,.35)}
+.stage{padding:22px;position:relative;display:flex;flex-direction:column}
+.stage.shake{animation:shake .45s}
+@keyframes shake{0%,100%{transform:none}20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-4px)}}
+.stamp{position:absolute;top:18px;right:20px;font-family:var(--mono);font-weight:800;font-size:13px;letter-spacing:.12em;
+  border:2px solid var(--mint);color:var(--mint);padding:6px 12px;border-radius:6px;transform:rotate(4deg) scale(2.4);opacity:0}
+.stamp.on{animation:slam .32s cubic-bezier(.2,2.2,.4,1) forwards}
+@keyframes slam{to{transform:rotate(4deg) scale(1);opacity:1}}
+.stage h2{margin:0;font-size:34px;letter-spacing:-.02em}
+.stage .sub{color:var(--muted);font-family:var(--mono);font-size:13px;margin:6px 0 20px}
+.spec{font-family:var(--mono);font-size:13.5px;line-height:1.9;overflow-x:auto;white-space:nowrap;padding-bottom:6px}
+.spec .lab{color:var(--muted);display:inline-block;width:118px}
+.spec .bad{color:var(--bad)} .spec .ok{color:var(--mint)} .spec .warn{color:var(--warn)}
+.log{margin-top:18px;background:#070c13;border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+  font-family:var(--mono);font-size:13px;line-height:1.75;min-height:118px;white-space:pre-wrap;word-break:break-word}
+.log .dim{color:var(--muted)} .log .ok{color:var(--mint)} .log .bad{color:var(--bad)} .log .warn{color:var(--warn)}
+.controls{margin-top:18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.exec{background:var(--blue);color:#07182e;border:0;border-radius:10px;padding:13px 26px;font-weight:900;letter-spacing:.06em;min-height:48px}
+.exec:disabled{opacity:.45;cursor:not-allowed}
+.toggle{display:inline-flex;gap:10px;align-items:center;font-family:var(--mono);font-size:13px;color:var(--muted);
+  border:1px solid var(--line);border-radius:10px;padding:11px 14px;min-height:48px;background:transparent}
+.toggle .dot{width:34px;height:19px;border-radius:99px;background:#22334a;position:relative;flex:none}
+.toggle .dot::after{content:"";position:absolute;top:2.5px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:.18s}
+.toggle[aria-checked="true"]{color:var(--warn);border-color:rgba(246,195,104,.5)}
+.toggle[aria-checked="true"] .dot{background:#4a3a17}
+.toggle[aria-checked="true"] .dot::after{left:17px;background:var(--warn)}
+.toggle:disabled{opacity:.4;cursor:not-allowed}
+section{padding:64px 0 0}
+.sec-head{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+.sec-head h2{font-size:clamp(26px,4vw,38px);margin:0;letter-spacing:-.02em}
+.sec-head p{color:var(--muted);margin:0;font-family:var(--mono);font-size:13px}
+.rows{border-top:1px solid var(--line);margin-top:18px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:16px 4px;display:flex;gap:16px;align-items:baseline;list-style:none;min-height:48px}
+summary::-webkit-details-marker{display:none}
+summary .no{font-family:var(--mono);color:var(--mint);font-size:13px;flex:none;width:34px}
+summary .t{font-weight:700}
+summary .s{color:var(--muted);font-size:14px;margin-left:auto;text-align:right}
+details .body{padding:0 4px 20px 50px;color:var(--muted);line-height:1.65;max-width:78ch}
+details .body code{font-family:var(--mono);color:var(--text);font-size:.92em}
+.manifest{font-family:var(--mono);font-size:13.5px;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:18px}
+.manifest .row{display:grid;grid-template-columns:44px 150px 110px 1fr;gap:12px;padding:13px 16px;border-bottom:1px solid var(--line);align-items:center}
+.manifest .row:last-child{border-bottom:0}
+.manifest .row:hover{background:var(--panel2)}
+.manifest .g{color:var(--mint);text-align:center}
+.manifest .kind{color:var(--blue)}
+.manifest .fix{color:var(--muted);font-family:var(--sans);font-size:14px}
+.honest{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.honest div{border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--panel)}
+.honest h3{margin:0 0 8px;font-size:16px}
+.honest p{margin:0;color:var(--muted);line-height:1.6;font-size:14.5px}
+footer{margin-top:72px;border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);
+  font-family:var(--mono);font-size:13px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+@media (max-width:760px){
+  .bench-grid{grid-template-columns:1fr}
+  .tools{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}
+  .tool{width:auto;padding:9px 11px}
+  .tool .k{display:none}
+  .manifest .row{grid-template-columns:34px 120px 86px}
+  .manifest .fix{grid-column:2/4}
+  .honest{grid-template-columns:1fr}
+  summary .s{display:none}
+  details .body{padding-left:4px}
+  .stamp{top:auto;bottom:96px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .stamp{opacity:1;transform:rotate(4deg)}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div><b>RECON</b> <span class="mint">▸ MANIFEST</span></div>
+  <nav aria-label="Page">
+    <a href="#bench">bench</a><a href="#problems">problems</a><a href="#cargo">cargo</a>
+    <a href="https://github.com/DamnSit/Reconinstall">github</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <div class="hero">
+    <div class="kicker">TERMUX · ANDROID · AARCH64 · NO ROOT</div>
+    <h1>10 official CLIs. <span class="thin">Native in Termux.</span></h1>
+    <p class="lede">Every official installer assumes desktop Linux. Termux is Android/Bionic, so npm skips the
+    platform binary, glibc binaries cannot exec, DNS paths point at files Android does not have, and seccomp
+    shoots newer syscalls on sight. <b>Reconinstall fixes each one in place</b> and leaves a symlink to the
+    real official binary. No proot. No wrapper scripts.</p>
+    <div class="install">
+      <div class="cmd" id="install-cmd"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash</div>
+      <button class="copy" id="copy-btn" type="button">Copy install</button>
+    </div>
+  </div>
+
+  <div class="bench" id="bench">
+    <div class="bench-head"><span><b>ELF BENCH</b> · pick a binary, press exec</span><span id="bench-count">10/10 native symlink</span></div>
+    <div class="bench-grid">
+      <div class="tools" role="listbox" aria-label="Registry CLIs" id="tools"></div>
+      <div class="stage" id="stage">
+        <div class="stamp" id="stamp">INSTALLED ✓</div>
+        <h2 id="st-name">claude</h2>
+        <div class="sub" id="st-sub"></div>
+        <div class="spec" id="st-spec"></div>
+        <div class="log" id="st-log" aria-live="polite"></div>
+        <div class="controls">
+          <button class="exec" id="exec-btn" type="button">EXEC</button>
+          <button class="toggle" id="preload-toggle" type="button" role="switch" aria-checked="false">
+            <span class="dot" aria-hidden="true"></span> LD_PRELOAD=termux-exec (Bionic)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="problems">
+    <div class="sec-head"><h2>Failure catalogue</h2><p>13 ways official installs die on Termux, all field-verified</p></div>
+    <div class="rows" id="problem-rows"></div>
+  </section>
+
+  <section id="cargo">
+    <div class="sec-head"><h2>Cargo</h2><p>the registry, device-verified on an unrooted Infinix GT 30 Pro</p></div>
+    <div class="manifest" id="manifest"></div>
+    <div class="honest">
+      <div><h3>Install is not account</h3><p>Reconinstall makes the official CLI install and run. Login, subscription and API keys stay with each vendor. Gemini consumer tiers were retired by Google; that is an account fact, not an install failure.</p></div>
+      <div><h3>Only the broken ones</h3><p>If a CLI installs fine directly, it stays out of the registry. Goose and Kimi Code install clean on Termux today, so recon does not touch them. Muse Code died on openat2 seccomp with no drop-in fix, so it was removed rather than shipped broken.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap" style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;width:100%">
+  <span>RECONINSTALL · MIT · DamnSit</span>
+  <span><a href="https://github.com/DamnSit/Reconinstall/blob/main/docs/PROBLEMS.md">PROBLEMS.md</a> · <a href="https://github.com/DamnSit/Reconinstall">source</a></span>
+</div></footer>
+
+<script>
+const TOOLS = [
+ {name:"claude",g:"✳",kind:"glibc",pkg:"@anthropic-ai/claude-code",ver:"2.1.353",
+  interp:["/lib/ld-linux-aarch64.so.1","$PREFIX/glibc/lib/ld-linux-aarch64.so.1"],
+  fail:"npm skips claude-code-linux-arm64 (os: android), postinstall does not know android",
+  fix:"--os=linux install, tarball fallback, patchelf interpreter + rpath, DISABLE_AUTOUPDATER=1",
+  log:["✓ platform binary present: claude-code-linux-arm64/claude","✓ patchelf: interpreter -> Termux glibc (native exec, no grun)","✓ native launcher: $PREFIX/bin/claude -> .../claude","✓ claude --version → 2.1.353 (Claude Code)"]},
+ {name:"codex",g:"◆",kind:"musl",pkg:"@openai/codex",ver:"0.179.0",
+  interp:["static musl, /etc/resolv.conf","static musl, /sdcard/dns.conf"],
+  fail:"DNS literal points at /etc/resolv.conf, which Android does not have; daemon socket wants /tmp",
+  fix:"equal-length byte patch of the DNS path, loopback WebSocket app-server, plain codex just works",
+  log:["✓ platform binary present: codex-linux-arm64","✓ DNS path patched to /sdcard/dns.conf","✓ native launcher: $PREFIX/bin/codex","✓ codex --version → codex-cli 0.179.0"]},
+ {name:"gemini",g:"✦",kind:"js",pkg:"@google/gemini-cli",ver:"0.74.1",
+  interp:["#!/usr/bin/env node","#!$PREFIX/bin/node"],
+  fail:"dead shebang path, clipboardy thinks Termux is not installed, native optionals poison the bundle",
+  fix:"shebang rewritten in place to Termux node, TERMUX_VERSION exported, no --os override",
+  log:["✓ bundle present: gemini.js","✓ shebang -> $PREFIX/bin/node","✓ native launcher: $PREFIX/bin/gemini","✓ gemini --version → 0.74.1"]},
+ {name:"qwen",g:"●",kind:"js",pkg:"@qwen-code/qwen-code",ver:"0.30.9",
+  interp:["#!/usr/bin/env node","#!$PREFIX/bin/node"],
+  fail:"same dead shebang and native optional traps as gemini",
+  fix:"shebang rewritten in place, symlink launcher, verified --version",
+  log:["✓ bundle present","✓ shebang -> $PREFIX/bin/node","✓ native launcher: $PREFIX/bin/qwen","✓ qwen --version → 0.30.9"]},
+ {name:"opencode",g:"▲",kind:"glibc",pkg:"anomalyco/opencode releases",ver:"2.6.6",
+  interp:["/lib/ld-linux-aarch64.so.1","$PREFIX/glibc/lib/ld-linux-aarch64.so.1"],
+  fail:"OpenCode 2 ships via GitHub releases while npm opencode-ai latest stays on 1.x",
+  fix:"official linux-arm64 tarball, SHA256SUMS verified, aria2 resumable, patchelf native",
+  log:["→ downloading opencode 2.6.6 (resumable)","✓ SHA256 verified","✓ patchelf: interpreter -> Termux glibc","✓ opencode --version → 2.6.6"]},
+ {name:"agy",g:"⬢",kind:"bionic",pkg:"antigravity.google/cli",ver:"1.6.1",
+  interp:["official Bionic build","official Bionic build"],
+  fail:"single-connection download crawls at kbps and gets killed",
+  fix:"official manifest + SHA512 flow, aria2 16-connection resumable download",
+  log:["→ downloading agy 1.6.1 (aria2, 16 connections)","✓ SHA512 verified","✓ native launcher: $PREFIX/bin/agy","✓ agy --version → 1.6.1"]},
+ {name:"devin",g:"◈",kind:"musl",pkg:"cli.devin.ai/install.sh",ver:"3000.17.27",
+  interp:["static musl, /etc/resolv.conf","static musl, /sdcard/dns.conf"],
+  fail:"official installer links ~/.local/bin off Termux PATH, DNS path missing on Android",
+  fix:"manifest + SHA256 bundle kept whole, DNS literal byte-patched, symlink launcher",
+  log:["→ downloading devin 3000.17.27 (resumable)","✓ SHA256 verified","✓ DNS path patched to /sdcard/dns.conf","✓ devin reaches the login screen"]},
+ {name:"crush",g:"❋",kind:"musl",pkg:"@charmland/crush",ver:"1.1.0",
+  interp:["static Go, faccessat2 (439)","static Go, faccessat (48)"],
+  fail:"npm installer has no android-arm64 archive; Go LookPath calls faccessat2 and seccomp kills it",
+  fix:"official Linux_arm64 release tarball, one-instruction byte patch 439 -> 48",
+  log:["✓ crush 1.1.0 tarball verified","✓ faccessat2 -> faccessat patched (Android seccomp SIGSYS)","✓ native launcher: $PREFIX/bin/crush","✓ crush runs interactively"]},
+ {name:"amp",g:"◍",kind:"glibc",pkg:"ampcode.com/install.sh",ver:"0.0.1797811246",
+  interp:["/lib/ld-linux-aarch64.so.1","$PREFIX/glibc/lib/ld-linux-aarch64.so.1"],
+  fail:"official installer drops a glibc binary in ~/.amp/bin, off PATH and unable to exec under Bionic",
+  fix:"version + SHA256 flow from static.ampcode.com, aria2 resumable, patchelf native",
+  log:["→ downloading amp (resumable)","✓ SHA256 verified","✓ patchelf: interpreter -> Termux glibc","✓ amp --version → 0.0.1797811246"]},
+ {name:"droid",g:"⬡",kind:"glibc",pkg:"droid",ver:"1.38.0",
+  interp:["/lib/ld-linux-aarch64.so.1","$PREFIX/glibc/lib/ld-linux-aarch64.so.1"],
+  fail:"npm optionalDependency @factory/cli-linux-arm64 is skipped on android",
+  fix:"--os=linux install plus tarball fallback, patchelf native",
+  log:["⚠ npm skipped the platform package, fetching official tarball","✓ platform binary installed: @factory/cli-linux-arm64/bin/droid","✓ patchelf: interpreter -> Termux glibc","✓ droid --version → 1.38.0"]},
+];
+const PROBLEMS = [
+ ["npm skips the native binary","process.platform is android","Termux Node reports android, so npm silently skips os:[linux] platform optionalDependencies. The CLI installs, the binary never arrives. Recon forces --os=linux and falls back to the official platform tarball."],
+ ["glibc cannot exec on Bionic","interpreter not found","The file exists, its PT_INTERP does not. Patchelf rewrites interpreter and rpath to Termux glibc; the launcher stays a symlink to the real binary."],
+ ["Postinstall does not know android","placeholder left behind","Installers keyed by platform-arch have no android-arm64 entry and never copy the real binary over the placeholder."],
+ ["musl DNS and TLS paths","/etc/resolv.conf","Android has no /etc/resolv.conf and no CA bundle at Linux paths. Static binaries get an equal-length byte patch to /sdcard/dns.conf; env points SSL_CERT_FILE at Termux certs."],
+ ["Dead shebang","#!/usr/bin/env node","Android has no /usr. JS bundles get their shebang rewritten in place to Termux node."],
+ ["Native optionals poison JS","glibc .node under Bionic","Forcing --os=linux on a JS bundle drags in glibc native modules that cannot dlopen. JS tools install plain, on purpose."],
+ ["Writing through the bin symlink","self-corruption","Writing a launcher through npm's bin symlink overwrites the package entry point. Recon removes the symlink first, then links to the real binary."],
+ ["Auto-updaters break themselves","self-replace with a dead binary","Updaters download a desktop build and replace the working one. Recon disables autoupdate where the vendor allows and updates through recon instead."],
+ ["Old Node, missing base tools","environment first","Doctor checks Termux build, arch, Node, mirrors and base packages before any install, and heals what is missing."],
+ ["No /tmp","Android has none","TMPDIR points at $PREFIX/tmp everywhere, including the codex daemon workaround: a loopback WebSocket app-server instead of the /tmp unix socket."],
+ ["Half-failed installs","npm is not transactional","Retries with cache verification, --version proof after every install, automatic rollback to the previous working version on update failure."],
+ ["Bionic LD_PRELOAD kills glibc","libc.so: invalid ELF header","Termux exports LD_PRELOAD=libtermux-exec-ld-preload.so. The glibc loader tries to load that Bionic library into every native glibc process and dies. A marked shell function per glibc CLI drops LD_PRELOAD for that exec only. This one hid for a day behind the grun fallback."],
+ ["Seccomp SIGSYS","faccessat2, openat2","Android seccomp kills newer syscalls instead of returning ENOSYS. Crush's faccessat2 byte-patches to faccessat, same signature. Muse Code's openat2 has no drop-in equivalent, so it left the registry."],
+];
+const $ = id => document.getElementById(id);
+const toolsEl = $("tools"), manifestEl = $("manifest"), rowsEl = $("problem-rows");
+let sel = 0, running = false, preload = false;
+TOOLS.forEach((t,i)=>{
+  const b=document.createElement("button");
+  b.className="tool"; b.type="button"; b.setAttribute("role","option");
+  b.setAttribute("aria-selected", i===0 ? "true" : "false");
+  b.innerHTML = `<span class="g">${t.g}</span>${t.name}<span class="k">${t.kind}</span>`;
+  b.addEventListener("click",()=>select(i));
+  toolsEl.appendChild(b);
+  const r=document.createElement("div"); r.className="row";
+  r.innerHTML = `<span class="g">${t.g}</span><span>${t.name} ${t.ver}</span><span class="kind">${t.kind}</span><span class="fix">${t.fix}</span>`;
+  manifestEl.appendChild(r);
+});
+PROBLEMS.forEach((p,i)=>{
+  const d=document.createElement("details");
+  d.innerHTML = `<summary><span class="no">${String(i+1).padStart(2,"0")}</span><span class="t">${p[0]}</span><span class="s">${p[1]}</span></summary><div class="body">${p[2]}</div>`;
+  rowsEl.appendChild(d);
+});
+function select(i){
+  sel=i;
+  [...toolsEl.children].forEach((el,j)=>el.setAttribute("aria-selected", j===i ? "true" : "false"));
+  const t=TOOLS[i];
+  $("st-name").textContent=t.name;
+  $("st-sub").textContent=`${t.pkg} · ${t.kind} · verified ${t.ver}`;
+  $("st-spec").innerHTML =
+    `<span class="lab">PT_INTERP</span><span class="bad">${t.interp[0]}</span> -> <span class="ok">${t.interp[1]}</span>\n` +
+    `<span class="lab">failure</span><span class="warn">${t.fail}</span>\n` +
+    `<span class="lab">recon fix</span>${t.fix}`;
+  $("st-log").innerHTML = `<span class="dim">$ recon install ${t.name}</span>\n<span class="dim">press EXEC to run it on the bench</span>`;
+  $("stamp").classList.remove("on");
+  const tg=$("preload-toggle");
+  tg.disabled = t.kind!=="glibc";
+  tg.title = t.kind==="glibc" ? "Termux exports this into every process" : "only glibc binaries load it";
+  if(t.kind!=="glibc" && preload){ preload=false; tg.setAttribute("aria-checked","false"); }
+}
+$("preload-toggle").addEventListener("click",()=>{
+  preload=!preload;
+  $("preload-toggle").setAttribute("aria-checked", String(preload));
+});
+$("exec-btn").addEventListener("click",()=>{
+  if(running) return;
+  const t=TOOLS[sel], log=$("st-log"), stage=$("stage"), btn=$("exec-btn");
+  running=true; btn.disabled=true; $("stamp").classList.remove("on");
+  const crash = preload && t.kind==="glibc";
+  const lines = crash
+    ? [`$ ${t.name} --version`,
+       `<span class="bad">✗ ${t.name} --version failed: error while loading shared libraries: $PREFIX/glibc/lib/libc.so: invalid ELF header</span>`,
+       `<span class="warn">⚠ LD_PRELOAD=libtermux-exec-ld-preload.so is Bionic; the glibc loader chokes on it</span>`,
+       `<span class="dim">turn the preload off: recon's shell function drops it for this exec only</span>`]
+    : [`$ recon install ${t.name}`, ...t.log.map(l=>`<span class="${l.startsWith("⚠")?"warn":"ok"}">${l}</span>`)];
+  log.innerHTML="";
+  lines.forEach((l,i)=>{
+    setTimeout(()=>{
+      log.innerHTML += (i? "\n":"") + l;
+      if(i===lines.length-1){
+        running=false; btn.disabled=false;
+        if(crash){ stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); }
+        else $("stamp").classList.add("on");
+      }
+    }, 260*(i+1));
+  });
+});
+$("copy-btn").addEventListener("click",async()=>{
+  const cmd="curl -fsSL https://raw.githubusercontent.com/DamnSit/Reconinstall/main/install.sh | bash";
+  try{ await navigator.clipboard.writeText(cmd); $("copy-btn").textContent="Copied ✓"; }
+  catch{ $("copy-btn").textContent="Copy failed, select it"; }
+  setTimeout(()=>$("copy-btn").textContent="Copy install",2200);
+});
+select(0);
+</script>
+</body>
+</html>
