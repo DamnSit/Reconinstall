@@ -169,6 +169,23 @@ native symlink to the real binary; a marked `~/.bashrc` shell function
 per glibc CLI (`claude`, `opencode`, `amp`, `droid`) execs it via
 `env -u LD_PRELOAD`. Verify/status probes do the same.
 
+## 13. Android seccomp SIGSYS on newer syscalls (faccessat2, openat2)
+
+**Symptom:** `--version` works, interactive startup dies instantly:
+`SIGSYS: bad system call` with a Go stack through
+`syscall.faccessat2` / `os/exec.LookPath` (crush), or a static binary
+dying in `openat2` before any UI (Muse Code).
+
+**Cause:** Android's seccomp filter blocks syscalls newer than its
+allowlist (faccessat2 = 439, openat2 = 437 on arm64) and kills the
+process instead of returning ENOSYS, so library fallbacks never run.
+
+**Fix:** when an older syscall has the identical signature, byte-patch
+the number: crush's single `mov x0, #439` becomes `mov x0, #48`
+(faccessat) — device-verified, crush runs interactively. Muse Code's
+openat2 has no drop-in equivalent and it was removed from the registry
+(v0.8.2) rather than shipped broken.
+
 ## Not installation problems (but people report them as such)
 
 - **Gemini account tiers:** since 2026-06-18, Gemini CLI doesn't serve
