@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2
+
+- Self-heal interrupted dpkg: `pkg_install` runs `dpkg --audit` first and finishes half-configured packages with `dpkg --configure -a`, plus one heal-and-retry on install failure. A killed pkg run no longer cascades into every later install failing.
+
 ## 0.13.1 — 2026-12-21
 
 - Grok removed from the registry at the user's order (he already has

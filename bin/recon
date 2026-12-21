@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.13.1"
+RECON_VERSION="0.13.2"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -244,6 +244,18 @@ ensure_mirror() {
   run ln -sfn "$default" "$chosen" || warn "could not preselect mirror; pkg will test mirrors itself (slow, not stuck)"
 }
 
+heal_dpkg() {
+  # A killed pkg/dpkg run leaves half-configured packages; every later
+  # pkg call then dies with "dpkg was interrupted" and installs cascade
+  # into failure. Detect via dpkg --audit and finish configuring.
+  have dpkg || return 0
+  local audit
+  audit="$(dpkg --audit 2>/dev/null || true)"
+  [ -n "$audit" ] || return 0
+  warn "dpkg was interrupted earlier (half-configured packages) — running dpkg --configure -a"
+  run dpkg --configure -a || warn "dpkg --configure -a reported an error; pkg installs may still fail"
+}
+
 pkg_install() { # pkg_install <pkg...>
   [ $# -gt 0 ] || return 0
   if ! have pkg; then
@@ -252,6 +264,7 @@ pkg_install() { # pkg_install <pkg...>
     return 0
   fi
   ensure_mirror
+  heal_dpkg
   if ! pkg_is_updated && [ "$NO_PKG_UPDATE" = 0 ]; then
     local attempt
     for attempt in 1 2 3; do
@@ -264,7 +277,12 @@ pkg_install() { # pkg_install <pkg...>
     mark_pkg_updated
   fi
   info "pkg install -y $*"
-  run pkg install -y "$@"
+  if ! run pkg install -y "$@"; then
+    # One retry after healing: the failure may be an interrupted dpkg
+    # that --audit did not surface before the attempt.
+    heal_dpkg
+    run pkg install -y "$@"
+  fi
 }
 
 ensure_grun() {
