@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.3
+
+- README quickstart installs `reconinstall@latest`; npm page refresh.
+
 ## 0.13.2
 
 - Self-heal interrupted dpkg: `pkg_install` runs `dpkg --audit` first and finishes half-configured packages with `dpkg --configure -a`, plus one heal-and-retry on install failure. A killed pkg run no longer cascades into every later install failing.
