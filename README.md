@@ -84,16 +84,20 @@ Adding the next CLI: [docs/ADDING-A-TOOL.md](docs/ADDING-A-TOOL.md).
 4. **Guarantee the platform binary** — if npm still skipped it, fetch the
    official platform tarball directly (`npm pack`, path-traversal checked)
    and unpack it where npm would have put it.
-5. **Wrapper, never through a symlink** — npm's bin symlink is removed
-   first, then a real wrapper script is written. (Writing *through* that
-   symlink overwrites the package's own entry point — a real
-   self-corruption bug seen in the wild.)
+5. **Native launcher** — `$PREFIX/bin/<tool>` is a symlink to the real
+   official binary/entry (patchelfed to Termux glibc, DNS-patched musl,
+   or shebang-fixed JS). No wrapper scripts, no proot. For glibc CLIs a
+   marked `~/.bashrc` shell function drops Termux's Bionic `LD_PRELOAD`
+   for that exec — the glibc loader cannot load it
+   ([docs/PROBLEMS.md](docs/PROBLEMS.md) #12).
 6. **Verify or roll back** — `<tool> --version` must run. On update
    failure, the previous version is reinstalled and re-verified.
 
 State lives in `~/.reconinstall/` (per-tool version records, fallback DNS).
-Wrappers are marked `# reconinstall-wrapper:` and regenerated any time with
-`recon fix <tool>`.
+Launchers are regenerated any time with `recon fix <tool>`. All ten
+registry CLIs are device-verified native on an unrooted Infinix GT 30 Pro
+(2026-12-21): claude, codex, gemini, qwen, opencode, agy, devin, crush,
+amp, droid — `recon status` 10/10 native symlink.
 
 ## Honest limits
 

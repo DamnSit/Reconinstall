@@ -150,6 +150,25 @@ result actually runs.
 `<tool> --version` verification after every install; on update failure,
 automatic rollback to the previous version with re-verification.
 
+## 12. Termux's Bionic LD_PRELOAD kills native glibc binaries
+
+**Symptom:** a glibc binary patchelfed to Termux glibc still dies:
+`error while loading shared libraries: .../glibc/lib/libc.so: invalid ELF
+header`. Replacing that script with a symlink to libc.so.6 only moves the
+failure to `version 'LIBC' not found`.
+
+**Cause:** Termux exports
+`LD_PRELOAD=$PREFIX/lib/libtermux-exec-ld-preload.so` for shebang/path
+rewriting. It is a Bionic library needing plain `libc.so`; the glibc
+loader tries to load it into every native glibc process and chokes.
+This silently kept every glibc CLI on the grun fallback until traced
+with `LD_DEBUG=libs` (2026-12-21).
+
+**Fix:** drop `LD_PRELOAD` for the glibc exec only. The launcher stays a
+native symlink to the real binary; a marked `~/.bashrc` shell function
+per glibc CLI (`claude`, `opencode`, `amp`, `droid`) execs it via
+`env -u LD_PRELOAD`. Verify/status probes do the same.
+
 ## Not installation problems (but people report them as such)
 
 - **Gemini account tiers:** since 2026-06-18, Gemini CLI doesn't serve
