@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2 — 2026-12-21
+
+- Device-report fix: TUI scrolling felt heavy. Selection moves now
+  take a fast path repainting only the two affected rows; terminal
+  width and daemon state are cached (width re-read on SIGWINCH, so
+  pinch zoom still adapts), no forks per keypress.
+
 ## 0.4.1 — 2026-12-21
 
 - Device-report fix: TUI no longer full-clears and repaints on every
