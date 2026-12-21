@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.2 — 2026-12-21
+
+- `recon fix amp|crush` reuses the already-downloaded binary instead of
+  re-downloading it; verify retries once when a tool exits with empty
+  output (amp's first native run did, manual rerun works).
+- Device-verified native: claude 2.1.353, opencode 1.19.6, droid
+  1.38.0, crush 1.1.0 (9/10 native; amp pending fix rerun).
+
 ## 0.11.1 — 2026-12-21
 
 - Fix glibc shell functions: `env -u LD_PRELOAD command <tool>` cannot

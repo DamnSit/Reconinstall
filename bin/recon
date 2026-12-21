@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.11.1"
+RECON_VERSION="0.11.2"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -621,6 +621,14 @@ verify_tool() { # verify_tool -> 0 if --version runs
     out="$(timeout 60 "$dest" --version 2>&1)"
   else
     out="$("$dest" --version 2>&1)"
+  fi
+  if [ $? -ne 0 ] || [ -z "$out" ]; then
+    sleep 1
+    if [ "$T_KIND" = glibc ]; then
+      out="$(env -u LD_PRELOAD "$dest" --version 2>&1)"
+    else
+      out="$("$dest" --version 2>&1)"
+    fi
   fi
   if [ $? -eq 0 ] && [ -n "$out" ]; then
     ok "$T_BIN --version → $(echo "$out" | head -1)"
@@ -1768,7 +1776,10 @@ main() {
             ensure_base "$T_KIND" "$T_NODE"
             if [ "$t" = antigravity ]; then install_antigravity latest
             elif [ "$t" = devin ]; then install_devin latest
-            elif [ "$t" = crush ] || [ "$t" = amp ]; then "install_$t" latest
+            elif [ "$t" = crush ] || [ "$t" = amp ]; then
+              # fix reuses the downloaded binary; only install when missing
+              if [ -x "$HOME/.reconinstall/$t/bin/$t" ]; then write_wrapper
+              else "install_$t" latest; fi
             else ensure_platform_binary; write_wrapper; fi
             if ! verify_tool; then
               if [ "$T_KIND" = glibc ]; then
