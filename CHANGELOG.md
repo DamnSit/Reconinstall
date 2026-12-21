@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1 — 2026-12-21
+
+- Device-report fix: muse interactive mode dies with SIGSYS (its
+  bubblewrap/seccomp sandbox vs Android seccomp); --version works.
+  A marked muse() shell function now injects the official
+  --disable-sandbox flag for interactive/headless runs, passing
+  login/version/help through untouched.
+
 ## 0.8.0 — 2026-12-21
 
 - Added Muse Code (Meta) as seventh registry CLI: official

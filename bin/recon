@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.8.0"
+RECON_VERSION="0.8.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -664,6 +664,35 @@ install_antigravity() {
 
 # Muse Code (Meta): no npm package; official installer drops a native
 # binary. Run it into our dir, then patchelf to Termux glibc like claude.
+# Muse's OS sandbox (bubblewrap/seccomp on Linux) dies with SIGSYS
+# under Android's seccomp filter in interactive mode. --disable-sandbox
+# is the official off switch; inject it via a marked shell function so
+# plain `muse` works, same pattern as codex().
+ensure_muse_shell_fn() {
+  local rc="$HOME/.bashrc"
+  [ "$DRY_RUN" = 1 ] && return 0
+  touch "$rc" 2>/dev/null || return 0
+  grep -q "reconinstall-muse-fn" "$rc" 2>/dev/null && return 0
+  cat >> "$rc" <<'EOS'
+# >>> reconinstall-muse-fn >>>
+muse() {
+  case " $* " in
+    *" --disable-sandbox "*|*" --yolo "*|*" --version "*|*" --help "*)
+      command muse "$@" ;;
+    *)
+      case "${1:-}" in
+        login|logout|auth|init|serve|schema|update|doctor|completion)
+          command muse "$@" ;;
+        *)
+          command muse --disable-sandbox "$@" ;;
+      esac ;;
+  esac
+}
+# <<< reconinstall-muse-fn <<<
+EOS
+  info "muse shell function installed (plain 'muse' adds --disable-sandbox; Android seccomp kills its sandbox)"
+}
+
 install_muse() {
   local dir="$RECON_HOME/muse/bin" work="$RECON_HOME/muse"
   ensure_dirs; ensure_env_block
@@ -679,6 +708,7 @@ install_muse() {
   bin="$(find "$dir" "$HOME/.local/bin" -maxdepth 2 -type f -name muse 2>/dev/null | head -1)"
   [ -n "$bin" ] || die "muse binary not found after installer ran"
   if [ "$bin" != "$dir/muse" ]; then cp "$bin" "$dir/muse"; chmod +x "$dir/muse"; fi
+  ensure_muse_shell_fn
   write_wrapper
 }
 
