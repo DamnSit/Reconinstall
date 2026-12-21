@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1 — 2026-12-21
+
+- Grok removed from the registry at the user's order (he already has
+  the app); glibc shell-function block bumped to v4 without grok.
+
 ## 0.13.0 — 2026-12-21
 
 - Grok Build CLI added (11th registry tool): unified feed

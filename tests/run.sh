@@ -250,7 +250,7 @@ t "devin native symlink launcher" test -L "$PREFIX/bin/devin"
 t "devin --version runs" bash -c '"$1" --version' _ "$PREFIX/bin/devin"
 
 # --- crush / amp / droid ------------------------------------------------------
-for tool in crush amp droid grok; do
+for tool in crush amp droid; do
   OUT="$(bash "$RECON" install $tool 2>&1)"; RC=$?
   t "install $tool rc=0" test "$RC" = 0; [ "$RC" = 0 ] || echo "$OUT"
   t "$tool native symlink launcher" test -L "$PREFIX/bin/$tool"
