@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.5 — 2026-12-21
+
+- Crush interactive startup died SIGSYS: Go os/exec.LookPath calls
+  faccessat2 (439), blocked by Android seccomp. Byte-patch the single
+  `mov x0, #439` in the arm64 binary to faccessat (48, same signature)
+  on install and on `recon fix crush`. --version alone never hit it.
+
 ## 0.11.4 — 2026-12-21
 
 - TUI toolState version probe drops LD_PRELOAD for glibc tools; amp

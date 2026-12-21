@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.11.4"
+RECON_VERSION="0.11.5"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -481,6 +481,31 @@ ensure_glibc_etc() {
   [ -f "$d/hosts" ] || printf '127.0.0.1 localhost\n::1 localhost\n' > "$d/hosts" 2>/dev/null || true
 }
 
+# Crush (Go) calls faccessat2 (syscall 439) from os/exec.LookPath; Android
+# seccomp kills it with SIGSYS at startup (device-verified 2026-12-21,
+# same class as openat2). faccessat (48) has the identical signature.
+# The Go wrapper loads the number with `mov x0, #439` (bytes e03680d2,
+# exactly one occurrence in crush 1.1.0 arm64); patch imm to 48.
+patch_crush_faccessat2() { # patch_crush_faccessat2 <binary>
+  local bin="$1"
+  [ "$CPU" = arm64 ] || return 0
+  [ -f "$bin" ] || return 0
+  if have node; then
+    BIN="$bin" node -e '
+      const fs=require("fs"); const f=process.env.BIN;
+      const d=fs.readFileSync(f);
+      const pat=Buffer.from("e03680d2","hex"), rep=Buffer.from("000680d2","hex");
+      let i=d.indexOf(pat), n=0;
+      while(i>=0){ n++; i=d.indexOf(pat,i+1); }
+      if(n===1){ d.set(rep, d.indexOf(pat)); fs.writeFileSync(f,d); console.log("patched"); }
+      else if(n===0 && d.indexOf(rep)>=0) console.log("already");
+      else console.log("count:"+n);
+    ' 2>/dev/null | grep -qE 'patched|already'       && ok "faccessat2 -> faccessat patched (Android seccomp SIGSYS)"       || warn "faccessat2 patch not applied (pattern count unexpected); crush may SIGSYS"
+  else
+    warn "node missing; cannot patch faccessat2, crush may SIGSYS"
+  fi
+}
+
 patch_codex_dns() { # patch_codex_dns <binary>
   local bin="$1"
   grep -a -q '/etc/resolv.conf' "$bin" 2>/dev/null || return 0
@@ -805,6 +830,7 @@ install_crush() {
   [ -n "$bin" ] || die "crush binary not found in tarball"
   cp "$bin" "$dir/crush"; chmod +x "$dir/crush"
   rm -rf "$work/extract" "$work/crush.tar.gz"
+  patch_crush_faccessat2 "$dir/crush"
   write_wrapper
 }
 
@@ -1781,7 +1807,9 @@ main() {
             elif [ "$t" = devin ]; then install_devin latest
             elif [ "$t" = crush ] || [ "$t" = amp ]; then
               # fix reuses the downloaded binary; only install when missing
-              if [ -x "$HOME/.reconinstall/$t/bin/$t" ]; then write_wrapper
+              if [ -x "$HOME/.reconinstall/$t/bin/$t" ]; then
+                [ "$t" = crush ] && patch_crush_faccessat2 "$HOME/.reconinstall/crush/bin/crush"
+                write_wrapper
               else "install_$t" latest; fi
             else ensure_platform_binary; write_wrapper; fi
             if ! verify_tool; then
