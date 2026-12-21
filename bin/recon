@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.7.2"
+RECON_VERSION="0.7.3"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1287,6 +1287,20 @@ function toolState([name,,bin,pkg]) {
   return { ver: ver || "-", mark };
 }
 let states = TOOLS.map(toolState);
+let latest = {};
+async function checkLatest() {
+  await Promise.all(TOOLS.map(async ([name,, ,pkg]) => {
+    try {
+      const url = name === "antigravity"
+        ? "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
+        : `https://registry.npmjs.org/${pkg}/latest`;
+      const r = await fetch(url, {signal: AbortSignal.timeout(8000)});
+      const j = await r.json();
+      if (j.version) latest[name] = j.version;
+    } catch {}
+  }));
+  draw();
+}
 let daemon = false;
 function refreshDaemon() {
   try { const pid = readFileSync(join(process.env.HOME,".reconinstall","codex-daemon.pid"),"utf8").trim();
@@ -1328,7 +1342,9 @@ function frame() {
     const s = states[i], active = i === sel;
     const mc = s.mark==="✓" ? "mint" : s.mark==="⚠" ? "warn" : "bad";
     const left = `${active?"›":" "} ${String(i+1).padStart(2,"0")}  ${glyph} ${name}`;
-    const row = pad(left, compact?22:26) + pad(s.ver, 11) + tint(s.mark, mc, true);
+    const upd = latest[name] && s.ver !== "-" && latest[name] !== s.ver;
+    const row = pad(left, compact?22:26) + pad(s.ver, 11) + tint(s.mark, mc, true) +
+      (upd ? tint(` ↑ ${latest[name]}`, "warn", true) : "");
     return active ? style(pad(row, cols-4), "1;38;2;160;250;220;48;2;17;53;45") : tint(row);
   });
   lines.push(...panel("CARGO", rows, cols));
@@ -1340,6 +1356,8 @@ function frame() {
     lines.push(...panel(`${glyph} ${name.toUpperCase()}`, [
       stamp, metric("cmd",bin), metric("pkg",pkg),
       metric("kind",`${kind} · ${bridge}`), metric("ver",s.ver),
+      ...(latest[name] ? [metric("latest", latest[name] +
+        (s.ver !== "-" && latest[name] !== s.ver ? "  ↑ update available — enter" : "  up to date"))] : []),
     ], cols));
   }
   const filled = Math.round(installed * 12 / TOOLS.length);
@@ -1425,6 +1443,7 @@ inp.on("data", (buf) => {
   draw();
 });
 out.on("resize", () => { prev = []; out.write("\x1b[2J"); draw(); });
+checkLatest();
 process.on("SIGTERM", () => { stop(); process.exit(0); });
 start();
 RECON_TUI_EOF

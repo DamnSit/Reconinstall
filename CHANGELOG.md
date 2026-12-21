@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 — 2026-12-21
+
+- TUI checks upstream versions on open (npm registry per package,
+  Antigravity manifest), shows `↑ <version>` on rows with an update
+  and a latest/up-to-date line in the detail panel. Async, silent
+  when offline.
+
 ## 0.7.2 — 2026-12-21
 
 - TUI actions (install/verify/fix/all/doctor) now run inside the
