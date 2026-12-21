@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — 2026-12-21
+
+- TUI redesign as a cargo manifest: per-CLI glyphs, manifest header,
+  and a detail card beside the list showing the selected CLI's stamp
+  ([ INSTALLED ] / [ MISSING ] / [ FALLBACK ]), command, official
+  package, kind and bridge route, and version. Moving the selection
+  repaints only the list rows and card. Compact mode keeps the list.
+
 ## 0.4.2 — 2026-12-21
 
 - Device-report fix: TUI scrolling felt heavy. Selection moves now

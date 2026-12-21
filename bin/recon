@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.4.2"
+RECON_VERSION="0.5.0"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -982,68 +982,132 @@ tui_state_cached() {
 }
 
 TUI_PREV=(); TUI_COLS=""; TUI_DAEMON=""; TUI_LAST_SEL=-1
-TUI_ROW_TXT=(); TUI_ROW_MARK=(); TUI_ROW_MCOL=(); TUI_CW=0
-tui_row_line() { # tui_row_line <index> <selected:0|1>
-  local i="$1" sel="$2" pad=$((TUI_CW - ${#TUI_ROW_TXT[$i]} - 5))
+TUI_ROW_TXT=(); TUI_ROW_MARK=(); TUI_ROW_MCOL=(); TUI_CW=0; TUI_COMPACT=0
+TUI_TOOLS=($TOOL_NAMES)
+
+tui_glyph() {
+  case "$1" in
+    claude) echo "✳" ;; codex) echo "◆" ;; gemini) echo "✦" ;;
+    qwen) echo "●" ;; opencode) echo "▲" ;; antigravity) echo "⬢" ;;
+    *) echo "·" ;;
+  esac
+}
+tui_bridge() {
+  case "$1" in
+    claude) echo "glibc binary, patchelfed" ;;
+    codex) echo "static musl, DNS patched" ;;
+    gemini) echo "node bundle, shebang fixed" ;;
+    qwen) echo "node bundle, shebang fixed" ;;
+    opencode) echo "glibc binary, patchelfed" ;;
+    antigravity) echo "official bionic build" ;;
+    *) echo "$T_KIND" ;;
+  esac
+}
+
+# Detail pane lines for the selected tool (manifest card).
+# Sets TUI_DETAIL array of plain strings, detail width $1.
+tui_detail() {
+  local dw="$1" t="${TUI_TOOLS[$2]}" st mark ver stamp
+  load_tool "$t"
+  st="$(tui_state_cached "$t")"; mark="${st%%|*}"; ver="${st##*|}"
+  if [ "$mark" = "✓" ]; then stamp="[ INSTALLED ]"
+  elif [ "$mark" = "⚠" ]; then stamp="[ FALLBACK ]"
+  else stamp="[ MISSING ]"; fi
+  TUI_DETAIL=(
+    "$(tui_glyph "$t") $t"
+    "$stamp"
+    "cmd   $T_BIN"
+    "pkg   $T_PKG"
+    "kind  $T_KIND · $(tui_bridge "$t")"
+    "ver   $ver"
+  )
+  # truncate to detail width
+  local i
+  for i in "${!TUI_DETAIL[@]}"; do TUI_DETAIL[$i]="${TUI_DETAIL[$i]:0:$dw}"; done
+}
+
+tui_row_line() { # tui_row_line <index> <selected:0|1> — full frame line incl. detail
+  local i="$1" sel="$2" dw=$((TUI_CW - 33)) dline=""
+  if [ "$TUI_COMPACT" = 1 ]; then
+    local pad=$((TUI_CW - ${#TUI_ROW_TXT[$i]} - 5))
+    if [ "$sel" = 1 ]; then
+      printf ' %s│%s%s %s▸%s %s%s %s%s%s%*s%s│%s' "$C_DIM" "$C_SEL" "$C_RST$C_SEL" \
+        "$C_ACC" "$C_RST$C_SEL" "$C_BOLD" "${TUI_ROW_TXT[$i]}" "${TUI_ROW_MCOL[$i]}" \
+        "${TUI_ROW_MARK[$i]}" "$C_RST$C_SEL" "$pad" "" "$C_RST$C_DIM" "$C_RST"
+    else
+      printf ' %s│%s   %s %s%s%s%*s%s│%s' "$C_DIM" "$C_RST" "${TUI_ROW_TXT[$i]}" \
+        "${TUI_ROW_MCOL[$i]}" "${TUI_ROW_MARK[$i]}" "$C_RST" "$pad" "" "$C_DIM" "$C_RST"
+    fi
+    return
+  fi
+  dline="${TUI_DETAIL[$i]:-}"
+  local dpad=$((dw - ${#dline}))
   if [ "$sel" = 1 ]; then
-    printf ' %s│%s%s %s▸%s %s%s %s%s%s%*s%s│%s' "$C_DIM" "$C_SEL" "$C_RST$C_SEL" \
+    printf ' %s│%s%s %s▸%s %s%-28s %s%s%s %s│%s %s%s%*s%s│%s' "$C_DIM" "$C_SEL" "$C_RST$C_SEL" \
       "$C_ACC" "$C_RST$C_SEL" "$C_BOLD" "${TUI_ROW_TXT[$i]}" "${TUI_ROW_MCOL[$i]}" \
-      "${TUI_ROW_MARK[$i]}" "$C_RST$C_SEL" "$pad" "" "$C_RST$C_DIM" "$C_RST"
+      "${TUI_ROW_MARK[$i]}" "$C_RST" "$C_DIM" "$C_RST" "$C_TITLE" "$dline" \
+      "$dpad" "" "$C_DIM" "$C_RST"
   else
-    printf ' %s│%s   %s %s%s%s%*s%s│%s' "$C_DIM" "$C_RST" "${TUI_ROW_TXT[$i]}" \
-      "${TUI_ROW_MCOL[$i]}" "${TUI_ROW_MARK[$i]}" "$C_RST" "$pad" "" "$C_DIM" "$C_RST"
+    printf ' %s│%s   %-28s %s%s%s %s│%s %s%*s%s│%s' "$C_DIM" "$C_RST" "${TUI_ROW_TXT[$i]}" \
+      "${TUI_ROW_MCOL[$i]}" "${TUI_ROW_MARK[$i]}" "$C_RST" "$C_DIM" "$C_RST" \
+      "$dline" "$dpad" "" "$C_DIM" "$C_RST"
   fi
 }
+
 tui_draw() { # tui_draw <selected-index> <message> — diff-rendered, no flicker
   local sel="$1" msg="$2" i=0 t st mark ver cols w cw compact=0
-  [ "${#TUI_PREV[@]}" = 0 ] && TUI_DAEMON="$(codex_daemon_pid || true)"
-  local installed=0 total=0 bar_filled bar title tlen plain pad mcol row line
+  local installed=0 total=0 bar_filled bar title tlen plain line
   local -a FRAME=()
-  # fast path: only the selection moved — repaint two rows, nothing else
+  # fast path: only the selection moved — repaint list rows + detail card
   if [ -z "$msg" ] && [ "${#TUI_PREV[@]}" -gt 0 ] && [ "$TUI_LAST_SEL" -ge 0 ] \
      && [ "$sel" != "$TUI_LAST_SEL" ]; then
-    printf '\033[%d;1H%s\033[K' $((TUI_LAST_SEL+4)) "$(tui_row_line "$TUI_LAST_SEL" 0)"
-    printf '\033[%d;1H%s\033[K' $((sel+4)) "$(tui_row_line "$sel" 1)"
+    if [ "$TUI_COMPACT" = 1 ]; then
+      printf '\033[%d;1H%s\033[K' $((TUI_LAST_SEL+4)) "$(tui_row_line "$TUI_LAST_SEL" 0)"
+      printf '\033[%d;1H%s\033[K' $((sel+4)) "$(tui_row_line "$sel" 1)"
+    else
+      tui_detail $((TUI_CW - 33)) "$sel"
+      for i in 0 1 2 3 4 5; do
+        printf '\033[%d;1H%s\033[K' $((i+4)) "$(tui_row_line "$i" "$([ "$i" = "$sel" ] && echo 1 || echo 0)")"
+      done
+    fi
     TUI_LAST_SEL="$sel"
     return
   fi
+  [ "${#TUI_PREV[@]}" = 0 ] && TUI_DAEMON="$(codex_daemon_pid || true)"
   if [ -n "${COLUMNS:-}" ]; then cols="$COLUMNS"
   elif [ -n "$TUI_COLS" ]; then cols="$TUI_COLS"
   else cols="$(tput cols 2>/dev/null || echo 80)"; TUI_COLS="$cols"; fi
   [ "$cols" -lt 64 ] && compact=1
+  TUI_COMPACT="$compact"
   w=$((cols - 2)); [ "$w" -gt 76 ] && w=76; [ "$w" -lt 34 ] && w=34
   cw=$((w - 2)); TUI_CW="$cw"
-  title="─RECON · official AI CLIs, native Termux "; tlen=41
-  if [ "$compact" = 1 ]; then title="─RECON "; tlen=7; fi
+  title="─RECON ▸ MANIFEST · official AI CLIs, native Termux "; tlen=53
+  if [ "$compact" = 1 ]; then title="─RECON ▸ MANIFEST "; tlen=18; fi
   printf -v line ' %s╭%s%s%s%s╮%s' "$C_DIM" "$C_BOLD$C_TITLE" "$title" "$C_DIM" \
     "$(tui_repeat $((cw - tlen)) '─')" "$C_RST"; FRAME+=("$line")
-  plain="  v$RECON_VERSION"
+  plain="  v$RECON_VERSION · cargo: 6 official CLIs · route: native Termux"
+  [ "$compact" = 1 ] && plain="  v$RECON_VERSION"
   printf -v line ' %s│%s%s%s%*s%s│%s' "$C_DIM" "$C_DIM" "$plain" "$C_RST" \
     $((cw - ${#plain})) "" "$C_DIM" "$C_RST"; FRAME+=("$line")
   printf -v line ' %s├%s┤%s' "$C_DIM" "$(tui_repeat "$cw" '─')" "$C_RST"; FRAME+=("$line")
+  # collect row data first (detail card needs selected tool)
   for t in $TOOL_NAMES; do
     total=$((total+1))
     load_tool "$t"
     st="$(tui_state_cached "$t")"; mark="${st%%|*}"; ver="${st##*|}"
     [ "$mark" = "✓" ] && installed=$((installed+1))
-    mcol="$C_BAD"; [ "$mark" = "✓" ] && mcol="$C_OK"; [ "$mark" = "⚠" ] && mcol="$C_WARN"
+    local mcol="$C_BAD"; [ "$mark" = "✓" ] && mcol="$C_OK"; [ "$mark" = "⚠" ] && mcol="$C_WARN"
     if [ "$compact" = 1 ]; then
-      printf -v row '%-12s %-10s' "$t" "$ver"
+      printf -v line '%s %-12s %-10s' "$(tui_glyph "$t")" "$t" "$ver"
     else
-      printf -v row '%-12s %-9s %-7s %-10s' "$t" "$T_BIN" "$T_KIND" "$ver"
+      printf -v line '%s %-12s %-10s' "$(tui_glyph "$t")" "$t" "$ver"
     fi
-    pad=$((cw - ${#row} - 5))
-    if [ "$i" = "$sel" ]; then
-      printf -v line ' %s│%s%s %s▸%s %s%s %s%s%s%*s%s│%s' "$C_DIM" "$C_SEL" "$C_RST$C_SEL" \
-        "$C_ACC" "$C_RST$C_SEL" "$C_BOLD" "$row" "$mcol" "$mark" "$C_RST$C_SEL" \
-        "$pad" "" "$C_RST$C_DIM" "$C_RST"
-    else
-      printf -v line ' %s│%s   %s %s%s%s%*s%s│%s' "$C_DIM" "$C_RST" "$row" \
-        "$mcol" "$mark" "$C_RST" "$pad" "" "$C_DIM" "$C_RST"
-    fi
-    FRAME+=("$line")
-    TUI_ROW_TXT[$i]="$row"; TUI_ROW_MARK[$i]="$mark"; TUI_ROW_MCOL[$i]="$mcol"
+    TUI_ROW_TXT[$i]="$line"; TUI_ROW_MARK[$i]="$mark"; TUI_ROW_MCOL[$i]="$mcol"
     i=$((i+1))
+  done
+  [ "$compact" = 0 ] && tui_detail $((cw - 33)) "$sel"
+  for i in 0 1 2 3 4 5; do
+    FRAME+=("$(tui_row_line "$i" "$([ "$i" = "$sel" ] && echo 1 || echo 0)")")
   done
   printf -v line ' %s├%s┤%s' "$C_DIM" "$(tui_repeat "$cw" '─')" "$C_RST"; FRAME+=("$line")
   bar_filled=$(( installed * 12 / total ))
@@ -1079,7 +1143,6 @@ tui_draw() { # tui_draw <selected-index> <message> — diff-rendered, no flicker
   if [ -n "$msg" ]; then
     printf -v line '  %s%s%s' "$C_OK" "$msg" "$C_RST"; FRAME+=("$line")
   fi
-  # diff render: only repaint lines that changed
   if [ "${#TUI_PREV[@]}" = 0 ]; then printf '\033[H\033[2J'; fi
   local n=${#FRAME[@]} j
   for ((j=0; j<n; j++)); do
