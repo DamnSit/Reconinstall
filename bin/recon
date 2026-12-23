@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.14.0"
+RECON_VERSION="0.14.1"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -391,7 +391,20 @@ npm_install_official() { # npm_install_official <version-spec>
 ensure_platform_binary() {
   [ "$T_KIND" = js ] && return 0
   local bin; bin="$(native_binary "$T_NAME")"
-  if [ -n "$bin" ] && [ -x "$bin" ]; then ok "platform binary present: $bin"; return 0; fi
+  if [ -n "$bin" ] && [ -x "$bin" ]; then
+    # Present is not enough: after a main-package upgrade npm may skip the
+    # new platform package and leave the OLD binary in place (codex 0.180
+    # main + 0.179 binary, device 2026-12-23). Compare versions.
+    local main_ver plat_dir plat_ver
+    main_ver="$(pkg_version "$T_PKG")"
+    plat_dir="$(platform_pkg "$T_NAME" "$main_ver" | cut -d'|' -f1)"
+    plat_ver="$(pkg_version "$plat_dir")"
+    case "$plat_ver" in
+      "$main_ver"|"$main_ver"-*) ok "platform binary present: $bin"; return 0 ;;
+      "") ok "platform binary present: $bin"; return 0 ;;
+      *) warn "platform binary is $plat_ver but $T_PKG is $main_ver — fetching matching platform package" ;;
+    esac
+  fi
   [ "$DRY_RUN" = 1 ] && { info "[dry-run] would fetch platform package tarball directly"; return 0; }
   local ver spec dir pack_spec rel work tgz entry
   ver="$(pkg_version "$T_PKG")"
@@ -1678,14 +1691,18 @@ const clip = (t, n) => { let r="", c=0;
 
 function toolState([name,,bin,pkg,kind]) {
   let ver = "";
-  try { ver = JSON.parse(readFileSync(join(PREFIX,"lib","node_modules",pkg,"package.json"),"utf8")).version || ""; } catch {}
   const dest = join(PREFIX,"bin",bin);
-  if (!ver && existsSync(dest)) {
+  // Probe the binary itself first: package.json can be newer than the
+  // platform binary npm left behind, and the TUI must not lie about it.
+  if (existsSync(dest)) {
     // glibc binaries die under Termux's Bionic LD_PRELOAD (PROBLEMS #12)
     const env = {...process.env};
     if (kind === "glibc") delete env.LD_PRELOAD;
     const r = spawnSync(dest, ["--version"], {encoding:"utf8", timeout:5000, env});
     ver = ((r.stdout||"")+(r.stderr||"")).match(/\d+\.\d+\.\d+/)?.[0] || "";
+  }
+  if (!ver) {
+    try { ver = JSON.parse(readFileSync(join(PREFIX,"lib","node_modules",pkg,"package.json"),"utf8")).version || ""; } catch {}
   }
   let mark = "✗";
   if (ver && existsSync(dest)) mark = lstatSync(dest).isSymbolicLink() ? "✓" : "⚠";

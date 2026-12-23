@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+
+- Fix stale platform binary after upgrade: npm can update the main package while skipping the new platform package, leaving the old binary (codex main 0.180.0 + binary 0.179.0 on device). `ensure_platform_binary` now compares platform vs main version and fetches the matching tarball on mismatch. TUI probes the binary's own --version instead of trusting package.json.
+
 ## 0.14.0
 
 - `recon self-uninstall`: clean removal of all 10 CLIs, ~/.reconinstall, ~/.bashrc blocks, the npm package, and any plain-file $PREFIX/bin/recon (the EEXIST blocker), so reinstalling is one command. Configs in ~/ kept. `recon uninstall all` added too.
