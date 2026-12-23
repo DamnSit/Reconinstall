@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.14.1"
+RECON_VERSION="0.14.2"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1243,6 +1243,7 @@ Reconinstall $RECON_VERSION — official AI CLIs on native Termux, without the e
   recon verify <tool...>       run --version on installed tools
   recon uninstall <tool...|all> remove package + launcher (config kept)
   recon self-uninstall         remove Reconinstall + all CLIs cleanly
+  recon self-update            update Reconinstall itself via npm
   recon codex [args...]        start daemon if needed + open codex TUI
                                (default args: --yolo)
   recon codex-daemon <start|stop|status|restart>
@@ -1710,6 +1711,7 @@ function toolState([name,,bin,pkg,kind]) {
 }
 let states = TOOLS.map(toolState);
 let latest = {};
+let selfUpdate = "";
 const newer = (a, b) => { // is a strictly newer than b (x.y.z)?
   const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
   for (let i = 0; i < 3; i++) if ((pa[i]||0) !== (pb[i]||0)) return (pa[i]||0) > (pb[i]||0);
@@ -1719,8 +1721,10 @@ async function checkLatest() {
   try {
     const r = await fetch("https://registry.npmjs.org/reconinstall/latest", {signal: AbortSignal.timeout(8000)});
     const j = await r.json();
-    if (j.version && VERSION && newer(j.version, VERSION))
-      msg = `reconinstall ${j.version} available — npm install -g reconinstall@latest`;
+    if (j.version && VERSION && newer(j.version, VERSION)) {
+      selfUpdate = j.version;
+      msg = `reconinstall ${j.version} available — press [u] to update`;
+    }
   } catch {}
   await Promise.all(TOOLS.map(async ([name,, ,pkg]) => {
     try {
@@ -1878,6 +1882,23 @@ inp.on("data", (buf) => {
   else if (k === "a") return action(["install","all"], "install all done");
   else if (k === "d") return action(["doctor"], "");
   else if (k === "r") { states = TOOLS.map(toolState); refreshDaemon(); msg = "refreshed"; checkLatest(); }
+  else if (k === "u") {
+    if (!selfUpdate) { msg = "reconinstall is up to date"; }
+    else {
+      stop();
+      out.write(`\nRECON ▸ SELF-UPDATE to ${selfUpdate}\n\n`);
+      const r = spawnSync("npm", ["install","-g","reconinstall@latest"], {env: process.env, stdio: "inherit"});
+      if (r.status === 0) {
+        out.write("\n✓ updated — restarting recon\n");
+        const r2 = spawnSync(join(PREFIX,"bin","recon"), [], {env: process.env, stdio: "inherit"});
+        process.exit(r2.status || 0);
+      }
+      out.write(`\n✗ update failed (exit ${r.status}) — press enter to return\n`);
+      inp.setRawMode(false); inp.resume();
+      inp.once("data", () => { inp.pause(); start(); });
+      return;
+    }
+  }
   else return;
   draw();
 });
@@ -1913,6 +1934,9 @@ main() {
     status) status_tools; check_self_update ;;
     tui) tui ;;
     self-uninstall) self_uninstall "${args[0]:-}" ;;
+    self-update)
+      info "npm install -g reconinstall@latest"
+      run npm install -g reconinstall@latest && ok "updated — recon --version to confirm" ;;
     version|--version|-v) echo "reconinstall $RECON_VERSION"; check_self_update >&2 ;;
     help|--help|-h) usage ;;
     install|update)
