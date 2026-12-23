@@ -2,7 +2,7 @@
 
 **Official AI CLIs on native Termux — without the installation errors.**
 
-Claude Code, Muse, Gemini CLI, Qwen Code, and the next ones: their
+Claude Code, Gemini CLI, Qwen Code, and the next ones: their
 official installers assume desktop Linux. Termux is Android/Bionic with its
 own prefix, so the official path breaks in predictable ways — npm silently
 skips the native binary, glibc binaries refuse to exec, DNS config lives
