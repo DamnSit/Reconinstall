@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.3
+
+- Patch Codex 0.180+ openat2 SIGSYS: it opens the TUI log dir with openat2(RESOLVE_BENEATH), which Android seccomp kills. Every `mov w8,#437` becomes `mov w8,#56` (openat); openat rejects the how-pointer as flags with EINVAL and the caller falls back. Applied on install/`recon fix codex`.
+
 ## 0.14.2
 
 - Self-update in place: TUI shows `reconinstall X available — press [u] to update`, updates via npm and restarts itself. CLI: `recon self-update`.

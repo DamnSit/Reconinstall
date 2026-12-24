@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.14.2"
+RECON_VERSION="0.14.3"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -539,6 +539,32 @@ patch_crush_faccessat2() { # patch_crush_faccessat2 <binary>
   fi
 }
 
+patch_codex_openat2() { # patch_codex_openat2 <binary>
+  # Codex 0.180+ opens its TUI log dir with openat2(RESOLVE_BENEATH);
+  # Android seccomp kills it with SIGSYS (device 2026-12-24, si_syscall
+  # __NR_openat2). Rewrite every `mov w8,#437` (openat2) to `mov w8,#56`
+  # (openat): the how-struct pointer lands in the flags register, openat
+  # rejects it with EINVAL, and the caller falls back to plain openat.
+  local bin="$1"
+  [ "$CPU" = arm64 ] || return 0
+  [ -f "$bin" ] || return 0
+  if have node; then
+    BIN="$bin" node -e '
+      const fs=require("fs"); const f=process.env.BIN;
+      const d=fs.readFileSync(f);
+      const pat=Buffer.from("a8368052","hex"), rep=Buffer.from("08078052","hex");
+      let i=d.indexOf(pat), n=0;
+      while(i>=0){ d.set(rep,i); n++; i=d.indexOf(pat,i+4); }
+      if(n>0){ fs.writeFileSync(f,d); console.log("patched:"+n); }
+      else console.log("already");
+    ' 2>/dev/null | grep -qE 'patched|already' \
+      && ok "openat2 -> openat patched (Android seccomp SIGSYS)" \
+      || warn "openat2 patch not applied; codex may SIGSYS"
+  else
+    warn "node missing; cannot patch openat2, codex may SIGSYS"
+  fi
+}
+
 patch_codex_dns() { # patch_codex_dns <binary>
   local bin="$1"
   grep -a -q '/etc/resolv.conf' "$bin" 2>/dev/null || return 0
@@ -624,6 +650,7 @@ write_wrapper() { # name kept: installs the native launcher for $T_NAME
       bin="$(native_binary "$T_NAME")"
       [ -n "$bin" ] || bin="$RECON_NM/$T_PKG/$T_BIN"
       [ "$DRY_RUN" = 0 ] && [ -f "$bin" ] && patch_codex_dns "$bin"
+      [ "$T_NAME" = codex ] && [ "$DRY_RUN" = 0 ] && [ -f "$bin" ] && patch_codex_openat2 "$bin"
       [ "$T_NAME" = codex ] && { ensure_codex_config; ensure_codex_shell_fn; }
       ;;
     js)
