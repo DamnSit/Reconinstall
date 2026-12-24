@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.14.5"
+RECON_VERSION="0.14.6"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1754,7 +1754,7 @@ async function checkLatest() {
   try {
     const r = await fetch("https://registry.npmjs.org/reconinstall/latest", {signal: AbortSignal.timeout(8000)});
     const j = await r.json();
-    if (j.version && VERSION && newer(j.version, VERSION)) {
+    if (j.version && VERSION && newer(j.version, VERSION) && process.env.RECON_JUST_UPDATED !== j.version) {
       selfUpdate = j.version;
       msg = `reconinstall ${j.version} available — press [u] to update`;
     }
@@ -1927,7 +1927,12 @@ inp.on("data", (buf) => {
       const r = spawnSync("npm", ["install","-g","reconinstall@latest"], {env: process.env, stdio: "inherit"});
       if (r.status === 0) {
         out.write("\n✓ updated — restarting recon\n");
-        const r2 = spawnSync(join(PREFIX,"bin","recon"), [], {env: process.env, stdio: "inherit"});
+        // Drain buffered keypresses (the [u] that started this) and mark
+        // the child so a stale version check cannot loop the update.
+        try { inp.read(); } catch {}
+        const env = {...process.env, RECON_JUST_UPDATED: selfUpdate};
+        delete env.RECON_VERSION;
+        const r2 = spawnSync(join(PREFIX,"bin","recon"), [], {env, stdio: "inherit"});
         process.exit(r2.status || 0);
       }
       out.write(`\n✗ update failed (exit ${r.status}) — press enter to return\n`);

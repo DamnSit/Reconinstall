@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.6
+
+- Fix TUI self-update restart loop: drain buffered keypresses, drop stale RECON_VERSION from the child env, and mark RECON_JUST_UPDATED so the restarted TUI cannot immediately re-trigger the same update.
+
 ## 0.14.5
 
 - codex() shell function forwards --cd "$PWD" to the daemon session (remote sessions otherwise inherit the daemon's startup directory, device 2026-12-24). Existing ~/.bashrc block upgraded in place on `recon fix codex`.
