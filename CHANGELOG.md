@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.5
+
+- codex() shell function forwards --cd "$PWD" to the daemon session (remote sessions otherwise inherit the daemon's startup directory, device 2026-12-24). Existing ~/.bashrc block upgraded in place on `recon fix codex`.
+
 ## 0.14.4
 
 - Self-update removes a plain-file $PREFIX/bin/recon first (npm EEXIST otherwise), in both TUI [u] and `recon self-update`.
