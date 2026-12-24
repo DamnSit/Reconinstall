@@ -15,7 +15,7 @@
 # Tools: claude codex gemini qwen all, or any npm package: npm:@scope/name
 set -uo pipefail
 
-RECON_VERSION="0.14.3"
+RECON_VERSION="0.14.4"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 RECON_HOME="${RECON_HOME:-$HOME/.reconinstall}"
 RECON_BIN_DIR="${RECON_BIN_DIR:-$PREFIX/bin}"
@@ -1684,7 +1684,7 @@ tui() {
 // alternate screen, autowrap off, clip every line, diff repaint,
 // truecolor base background painted over the full terminal height.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 const PREFIX = process.env.PREFIX || "/data/data/com.termux/files/usr";
@@ -1914,6 +1914,10 @@ inp.on("data", (buf) => {
     else {
       stop();
       out.write(`\nRECON ▸ SELF-UPDATE to ${selfUpdate}\n\n`);
+      // A plain-file $PREFIX/bin/recon (install.sh/raw download) makes
+      // npm die with EEXIST; remove it, npm recreates the symlink.
+      try { const p = join(PREFIX,"bin","recon");
+        if (existsSync(p) && !lstatSync(p).isSymbolicLink()) unlinkSync(p); } catch {}
       const r = spawnSync("npm", ["install","-g","reconinstall@latest"], {env: process.env, stdio: "inherit"});
       if (r.status === 0) {
         out.write("\n✓ updated — restarting recon\n");
@@ -1962,6 +1966,7 @@ main() {
     tui) tui ;;
     self-uninstall) self_uninstall "${args[0]:-}" ;;
     self-update)
+      [ -f "$RECON_BIN_DIR/recon" ] && [ ! -L "$RECON_BIN_DIR/recon" ] && rm -f "$RECON_BIN_DIR/recon"
       info "npm install -g reconinstall@latest"
       run npm install -g reconinstall@latest && ok "updated — recon --version to confirm" ;;
     version|--version|-v) echo "reconinstall $RECON_VERSION"; check_self_update >&2 ;;

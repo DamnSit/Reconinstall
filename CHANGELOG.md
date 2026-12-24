@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.4
+
+- Self-update removes a plain-file $PREFIX/bin/recon first (npm EEXIST otherwise), in both TUI [u] and `recon self-update`.
+
 ## 0.14.3
 
 - Patch Codex 0.180+ openat2 SIGSYS: it opens the TUI log dir with openat2(RESOLVE_BENEATH), which Android seccomp kills. Every `mov w8,#437` becomes `mov w8,#56` (openat); openat rejects the how-pointer as flags with EINVAL and the caller falls back. Applied on install/`recon fix codex`.
